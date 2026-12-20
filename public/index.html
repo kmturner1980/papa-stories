@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Papa Stories</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#home"
+          ><svg
+            width="46"
+            height="46"
+            viewBox="0 0 48 48"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.3"
+            stroke-linecap="round"
+          >
+            <path d="M6 19Q6 39 21 39T36 19Z" fill="currentColor" />
+            <path
+              d="M36 21Q45 19 43 26Q42 32 34 32M4 42Q20 45 38 42M15 14C9 8 19 9 15 4M23 14C16 8 28 8 23 2M30 14C26 10 33 9 31 6"
+            />
+            <path
+              fill="white"
+              stroke="none"
+              d="M21 34C7 25 18 21 21 26C25 21 35 25 21 34"
+            /></svg
+          >Papa Stories</a
+        >
+        <nav>
+          <a href="#home"><i style="--i: url(/icons/house.svg)"></i>Home</a
+          ><a href="#chapters"
+            ><i style="--i: url(/icons/book-open.svg)"></i>Chapters</a
+          ><a href="#prompts"
+            ><i style="--i: url(/icons/message-circle.svg)"></i>Prompts</a
+          >
+        </nav>
+        <button class="outline" id="export">
+          <i style="--i: url(/icons/download.svg)"></i>Export book
+        </button>
+      </div>
+    </header>
+    <main class="wrap"></main>
+    <dialog><div id="panel"></div></dialog>
+    <div id="notice" role="status" hidden></div>
+  </body>
+</html>
