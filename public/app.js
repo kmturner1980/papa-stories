@@ -21,7 +21,9 @@ function startBook() {
   modal(
     "Create a New Book",
     '<h2>What shall we call it?</h2><label>Book title<input id="bookname" maxlength="90" placeholder="Papa’s Stories"></label>' +
-      "<p>Record a story or upload an audio file. This browser saves your book. Use Backups to download a copy.</p>" +
+      (papa.cloud?.active
+        ? "<p>Your new book, recordings and edits will automatically back up to your private family library.</p>"
+        : "<p>Record a story or upload an audio file. This browser saves your book. Use Backups to download a copy.</p>") +
       '<button class="primary" id="newbook">Create book</button><p role="alert" id="problem"></p>',
   );
   const title = $("#bookname");
@@ -337,7 +339,13 @@ function render() {
       $(selector).hidden = first;
     if (first) {
       landing();
-      if (papa.cloud) addCloudButton($(".hero .actions"), "Open a cloud book");
+      if (papa.cloud)
+        addCloudButton(
+          $(".hero .actions"),
+          papa.cloud.issue
+            ? "Family connection failed · Help"
+            : "Open a cloud book",
+        );
       return;
     }
     if (papa.cloud && !$(".storage #cloud-panel"))
@@ -445,7 +453,7 @@ function prepare(custom = false) {
       (custom ? "Ask your own question" : escapeHTML(prompts[choice][1])) +
       '</h2><input aria-label="Chapter title" id="title" maxlength="200" placeholder="Chapter title or question"><p>Ask everyone before recording. ' +
       (window.papa
-        ? "Keep this tab open for English transcription. Your first story downloads a speech model. Audio saves in this browser and is uploaded only if you enable cloud backup for this book."
+        ? "Keep this tab open for English transcription. Your first story downloads a speech model. Audio saves in this browser. Books with family backup also upload automatically."
         : "Your audio stays on this server. After you finish, Whisper will transcribe it in English.") +
       '</p><div class="actions"><button class="primary" id="start">' +
       icon("mic") +

@@ -31,6 +31,11 @@ test("anonymous requests and other accounts cannot read or write a private libra
       .rows[0].public,
     false,
   );
+  const code = (await db.query("select invite from papa_private.family"))
+    .rows[0].invite;
+  await db.exec(
+    `update papa_private.family set owner_id='${a}'; set role authenticated;set request.jwt.claim.sub='${a}';select papa_pair('${code}'); reset role;`,
+  );
   await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}';
  insert into public.papa_books values ('${a}','original','My book') on conflict do nothing;
  insert into public.papa_chapters values ('${a}','original','${a}','${b}',now(),'My story','Text','','',1,30,'audio/webm',5);
@@ -55,7 +60,26 @@ test("anonymous requests and other accounts cannot read or write a private libra
     ),
     /row-level security/,
   );
+  await assert.rejects(
+    db.query("select invite from papa_private.family"),
+    /permission denied/,
+  );
+  await assert.rejects(
+    db.query(`select papa_pair('${b}')`),
+    /Invalid family link/,
+  );
+  await assert.rejects(
+    db.exec(`insert into papa_books values ('${b}','original','No')`),
+    /row-level security/,
+  );
+  await db.exec(`select papa_pair('${code}')`);
+  for (const table of ["papa_books", "papa_chapters", "storage.objects"])
+    assert.equal((await db.query("select * from " + table)).rows.length, 1);
   await db.exec("reset role;set role anon");
+  await assert.rejects(
+    db.query(`select papa_pair('${code}')`),
+    /permission denied/,
+  );
   await assert.rejects(
     db.query("select * from papa_chapters"),
     /permission denied/,

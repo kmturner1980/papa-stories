@@ -29,6 +29,7 @@ async function create(title, id = crypto.randomUUID()) {
     { kind: "story-book", id, title },
     "book-" + id,
   );
+  await cloud?.created(id);
   await select(id);
 }
 async function init() {
@@ -254,7 +255,7 @@ async function restore(file) {
       count++;
     }
   await tx.done;
-  if (cloud) await cloud.status();
+  cloud?.retry();
   return count;
 }
 

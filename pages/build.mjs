@@ -88,3 +88,4 @@ for (const name of [
     (await readFile("node_modules/" + name + "/LICENSE", "utf8"));
 }
 await writeFile(dir + "licenses.txt", credits);
+await copy("supabase/setup.sql", "setup.sql");

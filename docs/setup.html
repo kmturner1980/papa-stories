@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Set up family backups · Papa Stories</title>
+<style>
+body{max-width:40rem;margin:6vh auto;padding:0 6vw;background:#fcf8ef;color:#243f37;font:1.1rem/1.6 system-ui}
+h1,h2{font-family:Georgia,serif;line-height:1.2}h2{margin-top:2rem}
+button{border:0;background:#215646;color:white;border-radius:2rem;padding:.8rem 1.3rem;font:inherit;cursor:pointer}
+a{color:#82472c}pre{overflow:auto;max-height:16rem;font-size:.85rem}
+</style>
+<main>
+<h1>Set up family backups</h1>
+<p>Only the project owner needs to do this. Use a dedicated Papa Stories project. Enabling guest sessions in a shared project could give guests access to other apps’ data.</p>
+<h2>1. Allow guest devices</h2>
+<p>Open <a id="auth" target="_blank" rel="noopener">Supabase Authentication</a>. Under Sign In / Providers, turn on <b>Allow new users to sign up</b> and <b>Allow anonymous sign-ins</b>. Save changes.</p>
+<h2>2. Create your private library</h2>
+<p>Copy the setup SQL below. Paste it into the <a id="editor" target="_blank" rel="noopener">SQL Editor</a> and click <b>Run</b>. It creates the family access rules, book tables and private audio storage. It also replaces earlier Papa Stories policies.</p>
+<button disabled>Copy setup SQL</button> <span role="status"></span>
+<details><summary>Review SQL</summary><pre></pre></details>
+<h2>3. Save the private link</h2>
+<p>Copy the <b>private_family_link</b> from Results and keep it safe. Anyone with this link can read and edit all family books. Open it once on each trusted phone or tablet in its regular browser.</p>
+<p>New books back up automatically. For an existing local book choose <b>Cloud → Back up this book</b>. Try a short recording and wait for <b>Backed up</b>. On a second device use the private link and choose <b>Open a cloud book</b> to check playback.</p>
+</main>
+<script type="module">
+const button=document.querySelector('button'), status=document.querySelector('[role=status]'), pre=document.querySelector('pre');
+try {
+ const {url}=await fetch('supabase.json').then(r=>r.json());
+ const base='https://supabase.com/dashboard/project/'+new URL(url).hostname.split('.')[0];
+ document.querySelector('#auth').href=base+'/auth/providers';
+ document.querySelector('#editor').href=base+'/sql/new';
+ const r=await fetch('setup.sql',{cache:'no-store'});
+ if(!r.ok) throw Error();
+ pre.textContent=await r.text();
+ button.disabled=false;
+ button.onclick=async()=>{
+   try {await navigator.clipboard.writeText(pre.textContent);status.textContent='Copied. Paste into the SQL Editor.'}
+   catch {pre.parentElement.open=true;status.textContent='Select and copy the SQL below.'}
+ };
+} catch {status.textContent='Could not load setup. Reload to retry.'}
+</script>
+</html>

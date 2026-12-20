@@ -6,7 +6,7 @@ Publish from **main /(root)** (the root redirects to docs/ and includes the cust
 
 ### Create a book and tell stories
 
-Choose **Create a New Book** and give it a title. The Pages edition keeps your recordings and transcripts in this browser’s IndexedDB. Use a trusted device and a regular browser profile. Anyone with access to this profile can read the library. Books stay local unless you explicitly enable cloud backup for each one.
+Choose **Create a New Book** and give it a title. The Pages edition keeps your recordings and transcripts in this browser’s IndexedDB. Use a trusted device and a regular browser profile. Anyone with access to this profile can read the library. On family devices, new books automatically back up from the first story. Public visitors save locally.
 
 Select **Choose prompts**, search 136 questions by topic or keyword, and tap one or several in the order you want. Lessons & Legacy includes 32 questions. Start the session, record each answer or upload an audio file up to 250 MB. Keep the screen awake and the tab open until saving and transcription finish. Microphone access requires HTTPS.
 
@@ -14,14 +14,13 @@ Whisper runs in the browser. The first run downloads Xenova/whisper-tiny.en from
 
 ### Private Supabase backups
 
-1. In your existing Supabase account, create a dedicated [Papa Stories project](https://supabase.com/dashboard/new). Use a fresh project to keep the app independent of other database and Storage policies.
-2. Under Authentication, disable **Allow new users to sign up** and leave anonymous sign-ins off. Keep email/password sign-in enabled. Under **Users**, create a confirmed user for the storyteller. This is an app login, separate from the dashboard login.
-3. Run [supabase/setup.sql](supabase/setup.sql) in the SQL Editor. It creates protected books and chapters tables and a private audio bucket. Keep the bucket private. Only signed-in owners can read their rows and stored audio.
-4. In [docs/supabase.json](docs/supabase.json) set `url` to the HTTPS project URL without a trailing slash and `publishableKey` to the public key starting with `sb_publishable_`. Publish the file. Never use a service-role key, secret API key or database password in the site. Empty settings keep browser-only mode available.
-5. In a book choose **Cloud → Sign in → Back up this book**. The first upload includes all local chapters of that book. Future recordings and edits queue automatically while signed in. Keep the tab open until transcription finishes and the status reads **Backed up**. Use **Sync this book** to retry or pull changes. Backups use private 5 MiB audio parts and a row per chapter. Interrupted uploads can leave parts in Storage until retried.
-6. Test a short recording on a trusted device. In a fresh browser choose **Open a cloud book**, sign in as the same user and open the saved book. Verify playback and text. Separate accounts have independent libraries. Sync before editing on another device. Simultaneous edits are not merged and conflicting saves are refused. Save ZIPs before resolving conflicts.
+Open the [one-time owner setup](https://stories.kmturner.com/docs/setup.html) on the deployed site. Use a dedicated project. Anonymous Supabase sessions have the authenticated role, so unrelated policies granting that role access would also apply. Keep only the project URL and publishable key in docs/supabase.json. Never publish the family link or any admin key.
 
-**Pause backups** stops automatic uploads for this device and book. Signing out leaves local copies. Deleting locally does not delete remote copies, and syncing can restore them. Supabase data retention and quota depend on your project. Keep independent copies of the audio and manuscripts.
+Run [setup.sql](supabase/setup.sql) to generate the private family link. Rerunning returns the same link. Open it once per trusted browser to authorize a device without a password. The app clears the fragment and uses a persistent anonymous session. Anyone with the link can read and edit the entire library. To replace a leaked invitation run `update papa_private.family set invite=gen_random_uuid();` and rerun setup. This leaves paired devices connected. Revoke a device by deleting its row in papa_private.devices. Downloaded copies remain.
+
+New books upload automatically when a story is saved. For existing local books choose **Cloud → Back up this book**. Wait for **Backed up**. Pending changes retry on reopening the page, returning to the tab or reconnecting. On another paired browser choose **Open a cloud book**. Use **Sync this book** before editing on another device. Conflicting edits are refused. Keep separate ZIPs before resolving conflicts.
+
+**Pause backups** stops automatic uploads for this device and book. Deleting locally does not delete remote copies, and syncing can restore them. Supabase data retention and quota depend on your project. Keep independent copies of the audio and manuscripts.
 
 ### Backup and recovery
 

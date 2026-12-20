@@ -1,6 +1,8 @@
 import { connect, library } from "./cloud.mjs";
 
 export async function setupBackup({ db, stored, getBook, state, select }) {
+  const code = new URLSearchParams(location.hash.slice(1)).get("family");
+  if (code) history.replaceState(null, "", location.pathname + location.search);
   const settings = await db;
   const config = await fetch("supabase.json", {
     cache: "no-store",
@@ -14,8 +16,34 @@ export async function setupBackup({ db, stored, getBook, state, select }) {
   const put = (key, value) => settings.put("settings", value, key);
   const link = (id) => "backup-book-" + id;
   const marker = (owner, s) => ["backup", owner, s.bookId, s.id].join(":");
-  const owner = () => (user ? config.url + "/" + user.id : null);
-  const account = () => library(client, user.id);
+  let family, issue;
+  const cacheKey = () => "family:" + config.url + "/" + user.id;
+  try {
+    if (code && !user) {
+      const response = await client.auth.signInAnonymously();
+      if (response.error) throw response.error;
+      user = response.data.user;
+    }
+    if (user) {
+      if (!code) family = await read(cacheKey());
+      if (!family) {
+        const response = await (code
+          ? client.rpc("papa_pair", { code })
+          : client.rpc("papa_owner"));
+        if (response.error) throw response.error;
+        family = response.data;
+        if (family) await put(cacheKey(), family);
+      }
+    }
+  } catch {
+    issue =
+      "Family connection failed. Check your connection and reopen the private link.";
+  }
+  if (!family && !issue) return null;
+  const pairedUser = user?.id;
+  const owner = () =>
+    family && user?.id === pairedUser ? config.url + "/" + family : null;
+  const account = () => library(client, family);
   function message(id, text) {
     if (getBook()?.id === id) state.textContent = text;
   }
@@ -24,11 +52,13 @@ export async function setupBackup({ db, stored, getBook, state, select }) {
     if (!book) return;
     const id = book.id,
       linked = await read(link(id));
-    if (!linked) return message(id, "Saved in this browser only");
-    if (linked !== owner()) return message(id, "Sign in to resume backups");
-    for (const s of await stored(id)) {
+    if (!linked) return message(id, issue || "Saved in this browser only");
+    if (linked !== owner()) return message(id, "Reopen your family link");
+    const chapters = await stored(id);
+    if (!chapters.length) return message(id, "Automatic backup on");
+    for (const s of chapters) {
       if ((await read(marker(linked, s))) !== s.version)
-        return message(id, "Backup pending · open Cloud");
+        return message(id, "Backup pending");
     }
     message(id, "Backed up");
   }
@@ -70,13 +100,14 @@ export async function setupBackup({ db, stored, getBook, state, select }) {
   async function sync(book) {
     const identity = owner();
     if (!identity || (await read(link(book.id))) !== identity)
-      throw Error("Sign in with the account linked to this book.");
+      throw Error("Reopen the family link for this book.");
     const api = account();
     await api.create(book);
     for (const s of await stored(book.id)) await send(s, identity);
     const remote = await api.list(book.id);
     for (const row of remote) {
-      if (owner() !== identity) throw Error("Account changed. Sign in again.");
+      if (owner() !== identity)
+        throw Error("Library changed. Reopen your family link.");
       const local = await settings.get("stories", row.id);
       const key = marker(identity, { bookId: book.id, id: row.id });
       if (local?.bookId !== book.id && local)
@@ -99,24 +130,59 @@ export async function setupBackup({ db, stored, getBook, state, select }) {
     }
     await status();
   }
+  // Retry pending pushes without downloading over local edits or restoring local deletions.
+  function retry() {
+    const identity = owner();
+    if (!identity) return;
+    enqueue(async () => {
+      for (const book of await settings.getAll("settings")) {
+        if (
+          book?.kind !== "story-book" ||
+          (await read(link(book.id))) !== identity
+        )
+          continue;
+        for (const story of await stored(book.id)) {
+          try {
+            await send(story, identity);
+          } catch {
+            message(book.id, "Backup incomplete · open Cloud");
+          }
+        }
+      }
+      await status();
+    }).catch(() => message(getBook()?.id, "Backup incomplete · open Cloud"));
+  }
+  async function created(id) {
+    if (owner()) await put(link(id), owner());
+  }
+  window.addEventListener("online", retry);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) retry();
+  });
+  retry();
   async function open(modal, refresh, enterBook) {
     const book = getBook(),
       identity = owner();
     const linked = book && (await read(link(book.id)));
     const active = linked && identity === linked;
+    if (!identity) {
+      modal(
+        "Family backup",
+        "<h2>Saved locally</h2><p>Check your connection and reopen the private family link on this device.</p>",
+      );
+      return;
+    }
     modal(
       "Private cloud backup",
-      !user
-        ? '<h2>Sign in to your library</h2><form id="cloud-form"><label>Email<input type="email" autocomplete="username" required></label><label>Password<input type="password" autocomplete="current-password" required></label><button class="primary">Sign in</button></form><p>Use the email and password set up for your family library. Your local stories stay on this device.</p><p role="status" id="cloud-result"></p>'
-        : '<h2>Your private library</h2><p id="account"></p>' +
-            (book
-              ? active
-                ? '<p>New recordings and edits in this book back up automatically. Sync to retry uploads and load stories from another device.</p><button id="sync" class="primary">Sync this book</button><button id="disable">Pause backups</button>'
-                : linked
-                  ? "<p>Sign in to this book’s original account to sync it.</p>"
-                  : '<p>Upload this book’s existing chapters and automatically back up new recordings and edits?</p><button id="enable" class="primary">Back up this book</button>'
-              : "") +
-            '<button id="list" class="outline">Open a cloud book</button><div id="cloud-books"></div><p class="small">Use a trusted device. Signing out leaves downloaded books and recordings in this browser. Deleting a local chapter keeps its cloud backup.</p><button id="logout">Sign out</button><p role="status" id="cloud-result"></p>',
+      "<h2>Your family library</h2><p>New books on this device back up automatically. Anyone with your private family link can open and edit these books.</p>" +
+        (book
+          ? active
+            ? '<p>New recordings and edits in this book back up automatically. Sync to retry uploads and load stories from another device.</p><button id="sync" class="primary">Sync this book</button><button id="disable">Pause backups</button>'
+            : linked
+              ? "<p>This book belongs to another library.</p>"
+              : '<p>Upload this book’s existing chapters and automatically back up new recordings and edits?</p><button id="enable" class="primary">Back up this book</button>'
+          : "") +
+        '<button id="list" class="outline">Open a cloud book</button><div id="cloud-books"></div><p class="small">Use a trusted device. Downloaded books stay in this browser. Deleting a local chapter keeps its cloud backup.</p><p role="status" id="cloud-result"></p>',
     );
     const result = document.querySelector("#cloud-result");
     async function run(task) {
@@ -133,36 +199,11 @@ export async function setupBackup({ db, stored, getBook, state, select }) {
         buttons.forEach((b) => (b.disabled = false));
       }
     }
-    if (!user) {
-      document.querySelector("#cloud-form").onsubmit = (e) => {
-        e.preventDefault();
-        const [email, password] = e.target.elements;
-        run(async () => {
-          const response = await client.auth.signInWithPassword({
-            email: email.value.trim(),
-            password: password.value,
-          });
-          password.value = "";
-          if (response.error) throw response.error;
-          user = response.data.user;
-          await open(modal, refresh, enterBook);
-        });
-      };
-      return;
-    }
-    document.querySelector("#account").textContent =
-      user.email + (book ? " · " + book.title : "");
     const bind = (selector, fn) => {
       const el = document.querySelector(selector);
       if (el) el.onclick = () => run(fn);
     };
     const reload = () => open(modal, refresh, enterBook);
-    bind("#logout", async () => {
-      const { error } = await client.auth.signOut({ scope: "local" });
-      if (error) throw error;
-      user = null;
-      await reload();
-    });
     bind("#disable", async () => {
       await settings.delete("settings", link(book.id));
       await status();
@@ -220,5 +261,15 @@ export async function setupBackup({ db, stored, getBook, state, select }) {
         : "No books backed up yet.";
     });
   }
-  return { open, changed, status };
+  return {
+    open,
+    changed,
+    status,
+    created,
+    retry,
+    get active() {
+      return !!owner();
+    },
+    issue,
+  };
 }
