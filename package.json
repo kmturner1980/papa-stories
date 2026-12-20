@@ -2,7 +2,6 @@
   "name": "papa-stories",
   "private": true,
   "dependencies": {
-    "@azure/msal-browser": "^4.30.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/lora": "^5.3.1",
     "@huggingface/transformers": "^3.8.1",

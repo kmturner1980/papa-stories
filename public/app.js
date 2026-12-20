@@ -17,162 +17,38 @@ let chosen = [],
   filter = "",
   query = "",
   unanswered = false;
-const microsoftButton =
-  '<button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>';
-function startBook(
-  title = "",
-  link = false,
-  service = papa.googleDrive.configured() ? "google" : "microsoft",
-) {
-  const isGoogle = service === "google";
-  const drive = isGoogle ? papa.googleDrive : papa.drive;
-  const providerName = isGoogle ? "Google Drive" : "OneDrive";
-  const configured = drive.configured();
-  const logged = !!drive.account();
+function startBook() {
   modal(
-    link ? "Book storage" : "Create a New Book",
-    '<h2>Give your stories a home</h2><label>Book title<input id="bookname" maxlength="90" placeholder="Papa’s Stories" ' +
-      (link ? "readonly" : "") +
-      "></label>" +
-      (configured
-        ? isGoogle
-          ? "<p>Save to your personal Google Drive. Papa Stories can access only the files it creates or you explicitly open with it.</p>"
-          : "<p>Connect your personal Microsoft account to save recordings and transcripts in OneDrive. Papa Stories only requests access to its own app folder.</p>"
-        : "<p>Save on this device, then use Backups to download a ZIP for your Google Drive after each visit.</p>") +
-      (logged
-        ? '<p class="small">Signed in as ' +
-          escapeHTML(drive.identity()) +
-          '</p><button class="primary" id="cloud">Create ' +
-          providerName +
-          ' folder</button><button id="existing">Choose an existing book folder</button><button id="signin" class="small">Switch account</button><div id="folders"></div>'
-        : configured
-          ? isGoogle
-            ? '<button id="signin" class="outline">Sign in with Google</button>'
-            : microsoftButton
-          : "") +
-      (!link && papa.googleDrive.configured() && papa.drive.configured()
-        ? '<button id="switch-drive" class="small">Use ' +
-          (isGoogle ? "OneDrive" : "Google Drive") +
-          "</button>"
-        : "") +
-      (window.showDirectoryPicker
-        ? '<button class="outline" id="local">Choose a synced folder</button>'
-        : "") +
-      (!link
-        ? '<button id="offline" class="' +
-          (configured ? "small" : "primary") +
-          '">Start on this device only</button>'
-        : "") +
-      '<p role="alert" id="problem"></p>',
+    "Create a New Book",
+    '<h2>What shall we call it?</h2><label>Book title<input id="bookname" maxlength="90" placeholder="Papa’s Stories"></label>' +
+      "<p>Record a story or upload an audio file. Your book stays in this browser. Use Backups to save a copy after each visit.</p>" +
+      '<button class="primary" id="newbook">Create book</button><p role="alert" id="problem"></p>',
   );
-  $("#bookname").value = title;
-  if ($("#switch-drive"))
-    $("#switch-drive").onclick = () =>
-      startBook($("#bookname").value, link, isGoogle ? "microsoft" : "google");
-  const run = (selector, fn) => {
-    const button = $(selector);
-    if (button)
-      button.onclick = async () => {
-        if (busy) return;
-        const name = $("#bookname").value.trim();
-        const error = $("#problem");
-        error.textContent = "";
-        if (!name && !["#existing", "#signin"].includes(selector)) {
-          error.textContent = "Enter a book title first.";
-          return;
-        }
-        busy = true;
-        button.disabled = true;
-        try {
-          await fn(name);
-        } catch (e) {
-          error.textContent =
-            e.name === "AbortError" ? "Folder selection cancelled." : e.message;
-        } finally {
-          busy = false;
-          button.disabled = false;
-        }
-      };
+  const title = $("#bookname");
+  title.focus();
+  title.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) $("#newbook").click();
   };
-  async function finish(name, dir, existing = false) {
-    const library = await papa.books();
-    let id = link ? papa.current.id : undefined;
-    if (dir?.cloud) {
-      for (const b of library) {
-        const f = await papa.folder(b.id);
-        if (f?.cloud && f.id === dir.id && f.owner === dir.owner) {
-          if (link && b.id !== id)
-            throw Error("This folder already belongs to another book.");
-          id = b.id;
-        }
-      }
-    }
-    if (
-      link &&
-      !confirm("Save all chapters in this book to the selected folder?")
-    )
-      return;
-    await papa.create(name, dir, id);
-    if (link || existing) {
-      try {
-        await papa.sync();
-      } catch {
-        notice("Book opened. Use Backups to retry syncing.");
-      }
-    }
-    await enterBook();
-  }
-  const draft = (name) =>
-    sessionStorage.setItem("book-draft", JSON.stringify({ title: name, link }));
-  run("#signin", async (name) => {
-    if (isGoogle) {
-      await drive.login();
-      startBook(name, link, service);
+  $("#newbook").onclick = async () => {
+    if (busy) return;
+    if (!title.value.trim()) {
+      $("#problem").textContent = "Enter a book title first.";
+      title.focus();
       return;
     }
-    draft(name);
-    busy = false;
-    await drive.login();
-  });
-  run("#cloud", async (name) => finish(name, await drive.newFolder(name)));
-  run("#local", async (name) =>
-    finish(name, await window.showDirectoryPicker({ mode: "readwrite" })),
-  );
-  run("#offline", (name) => finish(name, null));
-  run("#existing", async () => {
-    const dirs = await drive.folders();
-    $("#folders").innerHTML =
-      dirs
-        .map(
-          (d, i) =>
-            '<button id="dir' + i + '">' + escapeHTML(d.name) + "</button>",
-        )
-        .join("") || "No book folders found.";
-    dirs.forEach((d, i) => {
-      $("#dir" + i).onclick = async () => {
-        if (busy) return;
-        busy = true;
-        try {
-          await finish(
-            link
-              ? title
-              : isGoogle
-                ? d.name.replace(/^Papa Stories - /, "")
-                : d.name,
-            d,
-            true,
-          );
-        } catch (e) {
-          $("#problem").textContent = e.message;
-        } finally {
-          busy = false;
-        }
-      };
-    });
-  });
+    busy = true;
+    try {
+      await papa.create(title.value.trim());
+      await enterBook();
+    } catch {
+      $("#problem").textContent =
+        "Could not save your book. Check browser storage and try again.";
+    } finally {
+      busy = false;
+    }
+  };
 }
 async function enterBook() {
-  sessionStorage.removeItem("book-draft");
   dialog.close();
   panel.replaceChildren();
   chosen = [];
@@ -221,7 +97,7 @@ function landing() {
       [
         "01",
         "Name your book",
-        "Choose where to keep your family’s recordings and stories.",
+        "Give your collection a title. You can add new stories each time you meet.",
       ],
       [
         "02",
@@ -347,9 +223,7 @@ function savedStory(s) {
       escapeHTML(s.title) +
       "</h2><p>" +
       (papa
-        ? s.saved
-          ? "Saved to your linked folder."
-          : "Saved in this browser only. Open Backups to save a copy or retry."
+        ? "Saved in this browser. Use Backups to keep a separate copy."
         : "Audio saved.") +
       " Keep this tab open for transcription. You can record another answer now.</p>" +
       (more
@@ -557,7 +431,7 @@ function prepare(custom = false) {
       (custom ? "Ask your own question" : escapeHTML(prompts[choice][1])) +
       '</h2><input aria-label="Chapter title" id="title" maxlength="200" placeholder="Chapter title or question"><p>Ask everyone before recording. ' +
       (window.papa
-        ? "Keep this tab open for English transcription. Your first story downloads a speech model. Audio saves here and in your folder if linked."
+        ? "Keep this tab open for English transcription. Your first story downloads a speech model. The recording stays in this browser."
         : "Your audio stays on this server. After you finish, Whisper will transcribe it in English.") +
       '</p><div class="actions"><button class="primary" id="start">' +
       icon("mic") +
@@ -803,19 +677,3 @@ $("#export").onclick = () => {
 
 if (window.papa)
   $("#backups").onclick = () => window.papa.controls(modal, refresh);
-
-if (papa) {
-  papa.link = startBook;
-  if (sessionStorage.getItem("return-to-drive")) {
-    sessionStorage.removeItem("return-to-drive");
-    if (papa.current) papa.controls(modal, refresh);
-  }
-  const draft = sessionStorage.getItem("book-draft");
-  if (draft) {
-    sessionStorage.removeItem("book-draft");
-    const { title, link } = JSON.parse(draft);
-    startBook(title, link, "microsoft");
-    if (!papa.drive.account())
-      $("#problem").textContent = "Sign-in didn’t finish. Please try again.";
-  }
-}
