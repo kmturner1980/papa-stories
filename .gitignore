@@ -12,3 +12,4 @@ dist/
 *.m4a
 *.docx
 .env*
+!christmas/carol.mp3
