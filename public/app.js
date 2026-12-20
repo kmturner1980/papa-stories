@@ -19,8 +19,14 @@ let chosen = [],
   unanswered = false;
 const microsoftButton =
   '<button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>';
-function startBook(title = "", link = false) {
-  const drive = papa.drive;
+function startBook(
+  title = "",
+  link = false,
+  service = papa.googleDrive.configured() ? "google" : "microsoft",
+) {
+  const isGoogle = service === "google";
+  const drive = isGoogle ? papa.googleDrive : papa.drive;
+  const providerName = isGoogle ? "Google Drive" : "OneDrive";
   const configured = drive.configured();
   const logged = !!drive.account();
   modal(
@@ -29,17 +35,28 @@ function startBook(title = "", link = false) {
       (link ? "readonly" : "") +
       "></label>" +
       (configured
-        ? "<p>Connect your personal Microsoft account to save recordings and transcripts in OneDrive. Papa Stories only requests access to its own app folder.</p>"
-        : "<p>Microsoft sign-in isn’t available yet. Save stories on this device and download a backup after each visit.</p>") +
+        ? isGoogle
+          ? "<p>Save to your personal Google Drive. Papa Stories can access only the files it creates or you explicitly open with it.</p>"
+          : "<p>Connect your personal Microsoft account to save recordings and transcripts in OneDrive. Papa Stories only requests access to its own app folder.</p>"
+        : "<p>Save on this device, then use Backups to download a ZIP for your Google Drive after each visit.</p>") +
       (logged
         ? '<p class="small">Signed in as ' +
           escapeHTML(drive.identity()) +
-          '</p><button class="primary" id="cloud">Create OneDrive folder</button><button id="existing">Choose an existing book folder</button><button id="signin" class="small">Switch Microsoft account</button><div id="folders"></div>'
+          '</p><button class="primary" id="cloud">Create ' +
+          providerName +
+          ' folder</button><button id="existing">Choose an existing book folder</button><button id="signin" class="small">Switch account</button><div id="folders"></div>'
         : configured
-          ? microsoftButton
+          ? isGoogle
+            ? '<button id="signin" class="outline">Sign in with Google</button>'
+            : microsoftButton
           : "") +
+      (!link && papa.googleDrive.configured() && papa.drive.configured()
+        ? '<button id="switch-drive" class="small">Use ' +
+          (isGoogle ? "OneDrive" : "Google Drive") +
+          "</button>"
+        : "") +
       (window.showDirectoryPicker
-        ? '<button class="outline" id="local">Choose a synced OneDrive folder</button>'
+        ? '<button class="outline" id="local">Choose a synced folder</button>'
         : "") +
       (!link
         ? '<button id="offline" class="' +
@@ -49,6 +66,9 @@ function startBook(title = "", link = false) {
       '<p role="alert" id="problem"></p>',
   );
   $("#bookname").value = title;
+  if ($("#switch-drive"))
+    $("#switch-drive").onclick = () =>
+      startBook($("#bookname").value, link, isGoogle ? "microsoft" : "google");
   const run = (selector, fn) => {
     const button = $(selector);
     if (button)
@@ -97,7 +117,7 @@ function startBook(title = "", link = false) {
       try {
         await papa.sync();
       } catch {
-        notice("Book opened. Use OneDrive to retry syncing.");
+        notice("Book opened. Use Backups to retry syncing.");
       }
     }
     await enterBook();
@@ -105,6 +125,11 @@ function startBook(title = "", link = false) {
   const draft = (name) =>
     sessionStorage.setItem("book-draft", JSON.stringify({ title: name, link }));
   run("#signin", async (name) => {
+    if (isGoogle) {
+      await drive.login();
+      startBook(name, link, service);
+      return;
+    }
     draft(name);
     busy = false;
     await drive.login();
@@ -128,7 +153,15 @@ function startBook(title = "", link = false) {
         if (busy) return;
         busy = true;
         try {
-          await finish(link ? title : d.name, d, true);
+          await finish(
+            link
+              ? title
+              : isGoogle
+                ? d.name.replace(/^Papa Stories - /, "")
+                : d.name,
+            d,
+            true,
+          );
         } catch (e) {
           $("#problem").textContent = e.message;
         } finally {
@@ -188,7 +221,7 @@ function landing() {
       [
         "01",
         "Name your book",
-        "Link a private OneDrive folder for your family’s stories.",
+        "Choose where to keep your family’s recordings and stories.",
       ],
       [
         "02",
@@ -316,7 +349,7 @@ function savedStory(s) {
       (papa
         ? s.saved
           ? "Saved to your linked folder."
-          : "Saved in this browser only. Open OneDrive to link or retry."
+          : "Saved in this browser only. Open Backups to save a copy or retry."
         : "Audio saved.") +
       " Keep this tab open for transcription. You can record another answer now.</p>" +
       (more
@@ -781,7 +814,7 @@ if (papa) {
   if (draft) {
     sessionStorage.removeItem("book-draft");
     const { title, link } = JSON.parse(draft);
-    startBook(title, link);
+    startBook(title, link, "microsoft");
     if (!papa.drive.account())
       $("#problem").textContent = "Sign-in didn’t finish. Please try again.";
   }

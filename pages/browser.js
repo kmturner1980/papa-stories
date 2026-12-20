@@ -1,3 +1,7 @@
+import * as googleDrive from "./google.mjs";
+const provider = (dir) => (dir?.provider === "google" ? googleDrive : drive);
+const providerName = (dir) =>
+  dir?.provider === "google" ? "Google Drive" : "OneDrive";
 import * as drive from "./drive.js";
 import { openDB } from "idb";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
@@ -25,15 +29,31 @@ async function select(id) {
 }
 async function create(title, dir, id = crypto.randomUUID()) {
   const database = await db;
+  const chapters = await stored(id);
   const tx = database.transaction("settings", "readwrite");
   await tx.store.put({ kind: "story-book", id, title }, "book-" + id);
-  if (dir) await tx.store.put(dir, "folder-" + id);
+  if (dir) {
+    const previous = await tx.store.get("folder-" + id);
+    if (
+      !previous?.cloud ||
+      previous.id !== dir.id ||
+      previous.owner !== dir.owner ||
+      previous.provider !== dir.provider
+    ) {
+      for (const chapter of chapters)
+        await tx.store.delete("saved-" + chapter.id);
+    }
+    await tx.store.put(dir, "folder-" + id);
+  }
   await tx.done;
   await select(id);
 }
 async function init() {
   try {
-    await drive.initialize();
+    await Promise.all([
+      drive.initialize(),
+      googleDrive.initialize().catch(() => {}),
+    ]);
   } catch {
     state.textContent = "Microsoft sign-in interrupted. Please reconnect.";
   }
@@ -271,12 +291,12 @@ async function write(dir, s) {
     !dir.cloud &&
     (await dir.queryPermission({ mode: "readwrite" })) !== "granted"
   )
-    throw Error("Reconnect your OneDrive folder.");
+    throw Error("Reconnect your synced folder.");
   state.textContent = "Writing backup…";
   const database = await db;
   const base = s.created.slice(0, 10) + "-" + s.id;
   async function put(name, blob) {
-    if (dir.cloud) return drive.upload(dir, name, blob);
+    if (dir.cloud) return provider(dir).upload(dir, name, blob);
     const file = await dir.getFileHandle(name, { create: true });
     const stream = await file.createWritable();
     await stream.write(blob);
@@ -325,8 +345,8 @@ async function showStatus() {
     state.textContent = "Reconnect backup folder";
     return;
   }
-  if (dir.cloud && !drive.connected(dir)) {
-    state.textContent = "Reconnect OneDrive";
+  if (dir.cloud && !provider(dir).connected(dir)) {
+    state.textContent = "Reconnect " + providerName(dir);
     return;
   }
   for (const s of await stored()) {
@@ -336,12 +356,12 @@ async function showStatus() {
     }
   }
   state.textContent = dir.cloud
-    ? "OneDrive · " + dir.name
+    ? providerName(dir) + " · " + dir.name
     : "Folder linked · " + dir.name;
 }
 async function sync() {
   const dir = await folder();
-  if (!dir) throw Error("Link a OneDrive folder first.");
+  if (!dir) throw Error("Link a backup folder first.");
   if (!dir.cloud) await dir.requestPermission({ mode: "readwrite" });
   const data = await stored();
   const database = await db;
@@ -349,37 +369,55 @@ async function sync() {
     if ((await database.get("settings", "saved-" + s.id)) !== s.version)
       await write(dir, s);
   const n = dir.cloud
-    ? await drive.pull(dir, new Set(data.map((s) => s.id)), restore)
+    ? await provider(dir).pull(dir, new Set(data.map((s) => s.id)), restore)
     : 0;
   await showStatus();
   return n;
 }
 async function controls(modal, refresh) {
   const linked = await folder();
+  const escapeText = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
   modal(
-    "OneDrive backups",
+    "Backups",
     "<h2>Protect your stories</h2><p>This browser holds your library. Clearing site data can erase it. Backups include original audio and transcripts.</p>" +
-      (drive.account()
-        ? '<p class="small">Signed in as ' +
-          drive.identity().replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
-          '</p><button id="signout">Sign out of Papa Stories</button>'
+      (linked?.cloud
+        ? "<p>" +
+          providerName(linked) +
+          " · " +
+          escapeText(linked.name) +
+          "</p>"
         : "") +
-      (!drive.configured()
-        ? '<p class="small">Microsoft sign-in isn’t available yet. You can still download a backup below.</p>'
-        : linked?.cloud
-          ? "<p>OneDrive · " +
-            linked.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
-            '</p><button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>'
-          : drive.account()
-            ? '<button id="link">Link Microsoft OneDrive</button>'
-            : '<button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>') +
-      (linked && (!linked.cloud || drive.connected(linked))
+      (googleDrive.account()
+        ? '<p class="small">Google Drive · ' +
+          escapeText(googleDrive.identity()) +
+          '</p><button id="google-out">Disconnect Google on this tab</button>'
+        : "") +
+      (googleDrive.configured() &&
+      (!linked?.cloud || linked.provider === "google")
+        ? !googleDrive.account() ||
+          (linked?.cloud && !googleDrive.connected(linked))
+          ? '<button class="outline" id="google-in">Sign in with Google</button>'
+          : !linked?.cloud
+            ? '<button class="primary" id="google-link">Link Google Drive</button>'
+            : ""
+        : "") +
+      (drive.account()
+        ? '<p class="small">Microsoft · ' +
+          escapeText(drive.identity()) +
+          '</p><button id="signout">Sign out of Microsoft</button>'
+        : "") +
+      (drive.configured() && linked?.provider !== "google"
+        ? !linked?.cloud && drive.account()
+          ? '<button id="link">Link Microsoft OneDrive</button>'
+          : '<button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>'
+        : "") +
+      (linked && (!linked.cloud || provider(linked).connected(linked))
         ? '<button class="primary" id="sync">Retry uploads &amp; load missing stories</button>'
         : "") +
       (!linked?.cloud && window.showDirectoryPicker
-        ? '<p>Choose a dedicated private folder inside OneDrive on this computer. Each chapter saves playable audio, a text file and a recovery ZIP. Edits update the text and ZIP. Check sync in OneDrive. Deleting a story here keeps those copies.</p><button class="primary" id="choose">Choose synced folder</button><button id="disconnect">Disconnect folder</button>'
+        ? '<p>Choose a dedicated private folder inside Google Drive or OneDrive on this computer. Each chapter saves playable audio, a text file and a recovery ZIP. Edits update the text and ZIP. Check sync in your drive. Deleting a story here keeps those copies.</p><button class="primary" id="choose">Choose synced folder</button><button id="disconnect">Disconnect folder</button>'
         : "") +
-      '<p>Or download your library and save the ZIP in OneDrive. Restore missing chapters from a ZIP without replacing existing chapters. For multiple versions, restore the newest first.</p><div class="actions"><button id="zip">Download backup</button><button id="restore">Restore ZIP</button></div><input hidden type="file" id="archive" accept=".zip"><p role="status" id="result"></p>',
+      '<p>To save manually to Google Drive, download your ZIP and upload it in the Drive app. Restore missing chapters from a ZIP without replacing existing chapters. For multiple versions, restore the newest first.</p><div class="actions"><button id="share" hidden>Share backup</button><button id="zip">Download backup</button><button id="restore">Restore ZIP</button></div><input hidden type="file" id="archive" accept=".zip"><p role="status" id="result"></p>',
   );
   const result = document.querySelector("#result");
   const action = (id, fn) => {
@@ -399,6 +437,23 @@ async function controls(modal, refresh) {
         }
       };
   };
+  action("#google-in", async () => {
+    await googleDrive.login();
+    await showStatus();
+    if (!linked?.cloud) window.papa.link(current.title, true, "google");
+    else await controls(modal, refresh);
+    return "";
+  });
+  action("#google-link", async () => {
+    window.papa.link(current.title, true, "google");
+    return "";
+  });
+  action("#google-out", async () => {
+    googleDrive.disconnect();
+    await showStatus();
+    await controls(modal, refresh);
+    return "";
+  });
   action("#signin", async () => {
     sessionStorage.setItem("return-to-drive", "1");
     try {
@@ -421,11 +476,11 @@ async function controls(modal, refresh) {
     return "";
   });
   action("#link", async () => {
-    window.papa.link(current.title, true);
+    window.papa.link(current.title, true, "microsoft");
     return "";
   });
   action("#sync", async () => {
-    const n = await sync();
+    const n = await sync().finally(showStatus);
     await refresh();
     return "Synced. Added " + n + " chapters.";
   });
@@ -435,20 +490,47 @@ async function controls(modal, refresh) {
       !confirm(
         "Save all stories and future edits in “" +
           dir.name +
-          "”? Make sure this folder is private and synced by OneDrive.",
+          "”? Make sure this folder is private and synced.",
       )
     )
       return "Cancelled.";
     await (await db).put("settings", dir, "folder-" + current.id);
     for (const s of await stored()) await write(dir, s);
     await showStatus();
-    return "Folder connected. Verify the files in OneDrive.";
+    return "Folder connected. Verify the files in your drive.";
   });
   action("#disconnect", async () => {
     await (await db).delete("settings", "folder-" + current.id);
     await showStatus();
     return "Disconnected. Existing backups are unchanged.";
   });
+  const share = document.querySelector("#share");
+  let prepared;
+  if (
+    navigator.canShare?.({
+      files: [new File(["test"], "backup.zip", { type: "application/zip" })],
+    })
+  ) {
+    share.hidden = false;
+    share.textContent = "Prepare backup to share";
+    action("#share", async () => {
+      if (!prepared) {
+        const list = await stored();
+        if (!list.length) return "Record a story first.";
+        prepared = new File(
+          [await archive(list)],
+          "Papa-Stories-" + new Date().toISOString().slice(0, 10) + ".zip",
+          { type: "application/zip" },
+        );
+        share.textContent = "Share backup";
+        return "Tap Share backup and choose Google Drive.";
+      }
+      await navigator.share({ files: [prepared] });
+      prepared = null;
+      share.textContent = "Prepare backup to share";
+      return "Check your Drive app to confirm the upload.";
+    });
+  }
   action("#zip", async () => {
     const list = await stored();
     if (!list.length) return "Record a story first.";
@@ -456,7 +538,7 @@ async function controls(modal, refresh) {
       await archive(list),
       "Papa-Stories-" + new Date().toISOString().slice(0, 10) + ".zip",
     );
-    return "Save the downloaded file to OneDrive.";
+    return "Upload the downloaded ZIP in the Google Drive app.";
   });
   const input = document.querySelector("#archive");
   document.querySelector("#restore").onclick = () => input.click();
@@ -491,6 +573,7 @@ if (!window.isSecureContext) {
     select,
     folder,
     drive,
+    googleDrive,
     sync,
     get current() {
       return current;

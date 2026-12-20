@@ -10,7 +10,7 @@ const html = (await read("index.html"))
   .replaceAll("/icons/", "icons/")
   .replace(
     "<main",
-    '<aside class="wrap storage"><span id="state">Stories are saved in this browser</span><button class="link" id="backups">OneDrive</button></aside><main',
+    '<aside class="wrap storage"><span id="state">Stories are saved in this browser</span><button class="link" id="backups">Backups</button></aside><main',
   );
 await writeFile(dir + "index.html", html);
 await writeFile(
