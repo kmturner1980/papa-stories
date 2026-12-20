@@ -2,7 +2,7 @@
 
 ## GitHub Pages edition
 
-Publish from **main /docs** (the repository root also redirects to docs/) in GitHub Settings → Pages → Deploy from a branch. The static site runs at https://kmturner1980.github.io/papa-stories/ once GitHub deploys it. Only public assets belong in docs/. Keep recordings, backup ZIPs and private information outside the repository.
+Publish from **main /(root)** (the root redirects to docs/ and includes the custom domain configuration) in GitHub Settings → Pages → Deploy from a branch. The static site runs at https://stories.kmturner.com/ once GitHub deploys it and the custom DNS and certificate are active. Enable Enforce HTTPS in Pages settings when available. Only public assets belong in docs/. Keep recordings, backup ZIPs and private information outside the repository.
 
 Use an up-to-date browser in a regular, private-to-you profile. The app saves audio and transcripts in IndexedDB on that device. Other users do not see your library. Browser storage is shared across the same origin, including other projects on the same GitHub Pages hostname. Use a dedicated origin for stronger isolation. There is no login or automatic cross-device library.
 

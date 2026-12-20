@@ -309,6 +309,17 @@ function controls(modal, refresh) {
     input.value = "";
   };
 }
-window.papa = { api, book, controls };
-showStatus().catch(() => (state.textContent = "Browser storage unavailable"));
-require("../public/app.js");
+if (!window.isSecureContext) {
+  const secure = new URL(location.href);
+  secure.protocol = "https:";
+  document.body.textContent =
+    "A secure connection is required for your stories. ";
+  const link = document.createElement("a");
+  link.href = secure.href;
+  link.textContent = "Open with HTTPS";
+  document.body.append(link);
+} else {
+  window.papa = { api, book, controls };
+  showStatus().catch(() => (state.textContent = "Browser storage unavailable"));
+  require("../public/app.js");
+}
