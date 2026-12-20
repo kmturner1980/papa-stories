@@ -594,12 +594,32 @@ audio {
 #folders:empty {
   display: none;
 }
-#bookname,
-#client {
+#bookname {
   margin-top: 8px;
 }
-#configure {
-  margin-top: 12px;
+.microsoft {
+  padding: 12px 14px;
+  font:
+    600 16px "Segoe UI",
+    Sans,
+    sans-serif;
+  color: #333;
+  background: white;
+  border: 1px solid #777;
+  border-radius: 5px;
+}
+.microsoft span {
+  width: 9px;
+  height: 9px;
+  background: #f25022;
+  margin: 0 11px 11px 0;
+  box-shadow:
+    11px 0 #7fba00,
+    0 11px #00a4ef,
+    11px 11px #ffb900;
+}
+#panel .small {
+  overflow-wrap: anywhere;
 }
 @media (max-width: 800px) {
   .filters {

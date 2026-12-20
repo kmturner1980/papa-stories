@@ -359,12 +359,21 @@ async function controls(modal, refresh) {
   modal(
     "OneDrive backups",
     "<h2>Protect your stories</h2><p>This browser holds your library. Clearing site data can erase it. Backups include original audio and transcripts.</p>" +
-      (linked?.cloud
-        ? "<p>OneDrive · " +
-          linked.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
-          '</p><button id="signin">Sign in again</button>'
-        : '<button id="link">Link Microsoft OneDrive</button>') +
-      (linked
+      (drive.account()
+        ? '<p class="small">Signed in as ' +
+          drive.identity().replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
+          '</p><button id="signout">Sign out of Papa Stories</button>'
+        : "") +
+      (!drive.configured()
+        ? '<p class="small">Microsoft sign-in isn’t available yet. You can still download a backup below.</p>'
+        : linked?.cloud
+          ? "<p>OneDrive · " +
+            linked.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
+            '</p><button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>'
+          : drive.account()
+            ? '<button id="link">Link Microsoft OneDrive</button>'
+            : '<button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>') +
+      (linked && (!linked.cloud || drive.connected(linked))
         ? '<button class="primary" id="sync">Retry uploads &amp; load missing stories</button>'
         : "") +
       (!linked?.cloud && window.showDirectoryPicker
@@ -390,7 +399,27 @@ async function controls(modal, refresh) {
         }
       };
   };
-  action("#signin", async () => drive.login());
+  action("#signin", async () => {
+    sessionStorage.setItem("return-to-drive", "1");
+    try {
+      await drive.login();
+    } catch (e) {
+      sessionStorage.removeItem("return-to-drive");
+      throw e;
+    }
+  });
+  action("#signout", async () => {
+    if (
+      !confirm(
+        "Sign out of Microsoft in Papa Stories? This browser will keep its saved recordings and transcripts.",
+      )
+    )
+      return "Cancelled.";
+    await drive.disconnect();
+    await showStatus();
+    await controls(modal, refresh);
+    return "";
+  });
   action("#link", async () => {
     window.papa.link(current.title, true);
     return "";

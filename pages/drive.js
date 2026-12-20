@@ -1,14 +1,22 @@
 import { PublicClientApplication } from "@azure/msal-browser";
 
-// Public SPA identifier only. Never deploy client credentials.
-const deployedClientId = "";
-const clientId = deployedClientId || localStorage.getItem("papa-client");
+// One registration per deployment. This file contains no credentials.
+const validId = (value) =>
+  typeof value === "string" &&
+  /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value);
 const scopes = ["Files.ReadWrite.AppFolder"];
 const api = "https://graph.microsoft.com/v1.0";
 let client;
 export async function initialize() {
+  const response = await fetch(new URL("microsoft.json", location.href), {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw Error("Cannot load Microsoft sign-in settings.");
+  const { clientId } = await response.json();
   if (!clientId) return;
-  client = new PublicClientApplication({
+  if (!validId(clientId)) throw Error("Invalid Microsoft sign-in settings.");
+  const app = new PublicClientApplication({
     auth: {
       clientId,
       authority: "https://login.microsoftonline.com/consumers",
@@ -17,20 +25,29 @@ export async function initialize() {
     },
     cache: { cacheLocation: "localStorage" },
   });
-  await client.initialize();
-  const response = await client.handleRedirectPromise();
-  if (response?.account) client.setActiveAccount(response.account);
+  await app.initialize();
+  client = app;
+  const result = await client.handleRedirectPromise();
+  if (result?.account) client.setActiveAccount(result.account);
 }
-export const configured = () => !!clientId;
-export function configure(id) {
-  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id))
-    throw Error("Enter the public application ID from Microsoft.");
-  localStorage.setItem("papa-client", id);
-  location.reload();
+export const configured = () => !!client;
+export const identity = () =>
+  client?.getActiveAccount()?.username || "Microsoft account";
+export async function disconnect() {
+  const user = client?.getActiveAccount();
+  if (!user) return;
+  await client.clearCache({ account: user });
+  client.setActiveAccount(null);
 }
 export const account = () => client?.getActiveAccount()?.homeAccountId;
 export async function login() {
-  await client.loginRedirect({ scopes, prompt: "select_account" });
+  if (!client) throw Error("Microsoft sign-in is not available yet.");
+  try {
+    await client.loginRedirect({ scopes, prompt: "select_account" });
+  } catch {
+    sessionStorage.removeItem("book-draft");
+    throw Error("Microsoft sign-in could not start. Reload and try again.");
+  }
 }
 async function graph(path, options = {}) {
   const url = path.startsWith("/") ? api + path : path;

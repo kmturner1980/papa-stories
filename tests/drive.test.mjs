@@ -20,9 +20,13 @@ const result = await build({
         b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
           contents: `
     export class PublicClientApplication{
+      constructor(options){globalThis.authOptions=options.auth}
       initialize(){}
+      loginRedirect(request){globalThis.loginRequest=request}
+      clearCache(){globalThis.cleared=true}
+      setActiveAccount(user){this.user=user}
       handleRedirectPromise(){}
-      getActiveAccount(){return {homeAccountId:'test-account'}}
+      getActiveAccount(){return this.user===null?null:{homeAccountId:'test-account'}}
       acquireTokenSilent(){return {accessToken:'test-only'}}
     }`,
         }));
@@ -30,13 +34,30 @@ const result = await build({
     },
   ],
 });
-globalThis.localStorage = { getItem: () => "test-client" };
+const appId = "11111111-2222-3333-4444-555555555555";
+globalThis.fetch = async (url) => {
+  assert.equal(url.href, "https://example.com/docs/microsoft.json");
+  return Response.json({ clientId: appId });
+};
 globalThis.location = new URL("https://example.com/docs/");
 const drive = await import(
   "data:text/javascript;base64," +
     Buffer.from(result.outputFiles[0].text).toString("base64")
 );
 await drive.initialize();
+test("sign-in uses the single site registration and requests only the app folder", async () => {
+  assert.equal(drive.configured(), true);
+  assert.equal(globalThis.authOptions.clientId, appId);
+  assert.equal(globalThis.authOptions.redirectUri, "https://example.com/docs/");
+  assert.equal(
+    globalThis.authOptions.authority,
+    "https://login.microsoftonline.com/consumers",
+  );
+  await drive.login();
+  assert.deepEqual(globalThis.loginRequest.scopes, [
+    "Files.ReadWrite.AppFolder",
+  ]);
+});
 const dir = { id: "test-folder", owner: "test-account" };
 test("large uploads stop on interruption and retry all bytes without exposing Graph credentials", async () => {
   const audio = new Blob([new Uint8Array(7 * 1024 * 1024 + 17)]);
@@ -98,4 +119,14 @@ test("load only missing ZIP chapters", async () => {
     return 1;
   });
   assert.equal(count, 1);
+});
+
+test("signing out clears the active account and prevents further uploads", async () => {
+  await drive.disconnect();
+  assert.equal(globalThis.cleared, true);
+  assert.equal(drive.account(), undefined);
+  await assert.rejects(
+    drive.upload(dir, "voice.mp3", new Blob(["test"])),
+    /linked/,
+  );
 });

@@ -17,6 +17,8 @@ let chosen = [],
   filter = "",
   query = "",
   unanswered = false;
+const microsoftButton =
+  '<button id="signin" class="microsoft"><span aria-hidden="true"></span>Sign in with Microsoft</button>';
 function startBook(title = "", link = false) {
   const drive = papa.drive;
   const configured = drive.configured();
@@ -26,17 +28,23 @@ function startBook(title = "", link = false) {
     '<h2>Give your stories a home</h2><label>Book title<input id="bookname" maxlength="90" placeholder="Papa’s Stories" ' +
       (link ? "readonly" : "") +
       "></label>" +
-      "<p>Create a private folder for this book in OneDrive under Apps. Every recording, transcript and backup will go there.</p>" +
+      (configured
+        ? "<p>Connect your personal Microsoft account to save recordings and transcripts in OneDrive. Papa Stories only requests access to its own app folder.</p>"
+        : "<p>Microsoft sign-in isn’t available yet. Save stories on this device and download a backup after each visit.</p>") +
       (logged
-        ? '<button class="primary" id="cloud">Create OneDrive folder</button><button id="existing">Choose an existing book folder</button><button id="signin" class="small">Switch Microsoft account</button><div id="folders"></div>'
+        ? '<p class="small">Signed in as ' +
+          escapeHTML(drive.identity()) +
+          '</p><button class="primary" id="cloud">Create OneDrive folder</button><button id="existing">Choose an existing book folder</button><button id="signin" class="small">Switch Microsoft account</button><div id="folders"></div>'
         : configured
-          ? '<button class="primary" id="signin">Sign in to OneDrive</button>'
-          : '<p class="small">Microsoft sign-in needs a one-time setup by the site owner. Until then, save on this device and download backups to OneDrive.</p><details><summary>Microsoft app setup</summary><input id="client" placeholder="Public application ID"><button id="configure">Use this ID</button></details>') +
+          ? microsoftButton
+          : "") +
       (window.showDirectoryPicker
         ? '<button class="outline" id="local">Choose a synced OneDrive folder</button>'
         : "") +
       (!link
-        ? '<button id="offline" class="small">Start on this device only</button>'
+        ? '<button id="offline" class="' +
+          (configured ? "small" : "primary") +
+          '">Start on this device only</button>'
         : "") +
       '<p role="alert" id="problem"></p>',
   );
@@ -49,10 +57,7 @@ function startBook(title = "", link = false) {
         const name = $("#bookname").value.trim();
         const error = $("#problem");
         error.textContent = "";
-        if (
-          !name &&
-          !["#existing", "#configure", "#signin"].includes(selector)
-        ) {
+        if (!name && !["#existing", "#signin"].includes(selector)) {
           error.textContent = "Enter a book title first.";
           return;
         }
@@ -99,11 +104,6 @@ function startBook(title = "", link = false) {
   }
   const draft = (name) =>
     sessionStorage.setItem("book-draft", JSON.stringify({ title: name, link }));
-  run("#configure", (name) => {
-    draft(name);
-    busy = false;
-    drive.configure($("#client").value.trim());
-  });
   run("#signin", async (name) => {
     draft(name);
     busy = false;
@@ -773,10 +773,16 @@ if (window.papa)
 
 if (papa) {
   papa.link = startBook;
+  if (sessionStorage.getItem("return-to-drive")) {
+    sessionStorage.removeItem("return-to-drive");
+    if (papa.current) papa.controls(modal, refresh);
+  }
   const draft = sessionStorage.getItem("book-draft");
   if (draft) {
     sessionStorage.removeItem("book-draft");
     const { title, link } = JSON.parse(draft);
     startBook(title, link);
+    if (!papa.drive.account())
+      $("#problem").textContent = "Sign-in didn’t finish. Please try again.";
   }
 }

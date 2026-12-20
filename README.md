@@ -16,12 +16,12 @@ Whisper runs in the browser. The first run downloads Xenova/whisper-tiny.en from
 
 1. In Microsoft Entra **App registrations**, register Papa Stories for personal Microsoft accounts. Set the **Single-page application** redirect URI to `https://stories.kmturner.com/docs/` including the trailing slash. For development use the exact local URL of the directory containing the app.
 2. Add delegated Microsoft Graph permission `Files.ReadWrite.AppFolder`. Do not create or distribute a client secret. The app uses MSAL redirect sign-in with PKCE.
-3. Set the public Application (client) ID in `deployedClientId` in pages/drive.js and rebuild. If unset, enter it locally in **Microsoft app setup** during book creation on each device. Connect an existing device-only book via **OneDrive → Link Microsoft OneDrive**.
+3. Set `clientId` in [docs/microsoft.json](docs/microsoft.json) to the public Application (client) ID and publish that file once. No rebuild is required. Leave the field empty until registration is complete. Family members select **Sign in with Microsoft** without entering IDs. Connect an existing device-only book via **OneDrive → Link Microsoft OneDrive**.
 4. Test with a short recording and verify the files in OneDrive. Cloud folders hold playable audio, a plain text transcript and a recovery ZIP per chapter. Edits replace the corresponding text and ZIP. Uploads use chunked sessions above 4 MiB. Interrupted uploads can be retried from **OneDrive**. Check the status before closing the tab.
 
 ### Storage and recovery
 
-This is a private-device workflow. Anyone using this browser profile can read the unencrypted IndexedDB copy. Microsoft sign-in authorizes storage and does not lock the local library. Closing a tab does not sign out. Use a private account and a trusted device. Do not clear site data until backups are verified.
+This is a private-device workflow. Anyone using this browser profile can read the unencrypted IndexedDB copy. Microsoft sign-in authorizes storage and does not lock the local library. Closing a tab does not sign out. Use **OneDrive → Sign out of Papa Stories** to clear the active Microsoft account from this app. This leaves the local library and your Microsoft browser session intact. Use a private account and a trusted device. Do not clear site data until backups are verified.
 
 On a second device, sign in with the same account and choose an existing book folder. **Retry uploads & load missing stories** imports missing chapters. It does not merge edits to the same chapter. Edit on one device. Deleting a local chapter keeps cloud copies, which can return on import. Save an independent backup with **Download backup**. **Restore ZIP** skips existing chapters. Without Microsoft setup, phone users must save these ZIPs to OneDrive manually.
 
