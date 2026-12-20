@@ -1,3 +1,4 @@
+import { setupBackup } from "./backup.mjs";
 import { openDB } from "idb";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { Document, HeadingLevel, Packer, Paragraph } from "docx";
@@ -9,7 +10,7 @@ const db = openDB("papa-stories-v1", 1, {
   },
 });
 const state = document.querySelector("#state");
-let current;
+let current, cloud;
 const books = async () =>
   (await (await db).getAll("settings")).filter((x) => x?.kind === "story-book");
 const stored = async (id = current?.id) =>
@@ -19,6 +20,7 @@ async function select(id) {
   current = await database.get("settings", "book-" + id);
   await database.put("settings", id, "current-book");
   state.textContent = "Saved in this browser only";
+  if (cloud) await cloud.status();
 }
 async function create(title, id = crypto.randomUUID()) {
   const database = await db;
@@ -47,6 +49,18 @@ async function init() {
   }
   const id = await database.get("settings", "current-book");
   if (id) await select(id);
+  try {
+    cloud = await setupBackup({
+      db,
+      stored,
+      getBook: () => current,
+      state,
+      select,
+    });
+    if (cloud) await cloud.status();
+  } catch {
+    state.textContent = "Cloud unavailable · saved locally";
+  }
 }
 const running = new Set();
 let queue = Promise.resolve(),
@@ -86,6 +100,7 @@ async function transcribe(story) {
 async function persist(story) {
   story.version = crypto.randomUUID();
   await (await db).put("stories", story);
+  cloud?.changed(story);
 }
 function processStory(story) {
   running.add(story.id);
@@ -239,6 +254,7 @@ async function restore(file) {
       count++;
     }
   await tx.done;
+  if (cloud) await cloud.status();
   return count;
 }
 
@@ -334,6 +350,9 @@ if (!window.isSecureContext) {
     books,
     create,
     select,
+    get cloud() {
+      return cloud;
+    },
     get current() {
       return current;
     },

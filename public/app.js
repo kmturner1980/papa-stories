@@ -21,7 +21,7 @@ function startBook() {
   modal(
     "Create a New Book",
     '<h2>What shall we call it?</h2><label>Book title<input id="bookname" maxlength="90" placeholder="Papa’s Stories"></label>' +
-      "<p>Record a story or upload an audio file. Your book stays in this browser. Use Backups to save a copy after each visit.</p>" +
+      "<p>Record a story or upload an audio file. This browser saves your book. Use Backups to download a copy.</p>" +
       '<button class="primary" id="newbook">Create book</button><p role="alert" id="problem"></p>',
   );
   const title = $("#bookname");
@@ -223,7 +223,7 @@ function savedStory(s) {
       escapeHTML(s.title) +
       "</h2><p>" +
       (papa
-        ? "Saved in this browser. Use Backups to keep a separate copy."
+        ? "Saved in this browser. Check backup status before leaving."
         : "Audio saved.") +
       " Keep this tab open for transcription. You can record another answer now.</p>" +
       (more
@@ -316,6 +316,14 @@ window.onbeforeunload = (e) => {
   }
 };
 
+function addCloudButton(parent, label) {
+  const button = document.createElement("button");
+  button.id = "cloud-panel";
+  button.className = "link";
+  button.textContent = label;
+  button.onclick = () => papa.cloud.open(modal, refresh, enterBook);
+  parent.append(button);
+}
 function render() {
   const page = ["chapters", "prompts"].includes(location.hash.slice(1))
     ? location.hash.slice(1)
@@ -327,7 +335,13 @@ function render() {
     const first = !papa.current;
     for (const selector of ["nav", "#export", ".storage"])
       $(selector).hidden = first;
-    if (first) return landing();
+    if (first) {
+      landing();
+      if (papa.cloud) addCloudButton($(".hero .actions"), "Open a cloud book");
+      return;
+    }
+    if (papa.cloud && !$(".storage #cloud-panel"))
+      addCloudButton($(".storage"), "Cloud");
     if (!$("#books")) {
       const button = document.createElement("button");
       button.id = "books";
@@ -431,7 +445,7 @@ function prepare(custom = false) {
       (custom ? "Ask your own question" : escapeHTML(prompts[choice][1])) +
       '</h2><input aria-label="Chapter title" id="title" maxlength="200" placeholder="Chapter title or question"><p>Ask everyone before recording. ' +
       (window.papa
-        ? "Keep this tab open for English transcription. Your first story downloads a speech model. The recording stays in this browser."
+        ? "Keep this tab open for English transcription. Your first story downloads a speech model. Audio saves in this browser and is uploaded only if you enable cloud backup for this book."
         : "Your audio stays on this server. After you finish, Whisper will transcribe it in English.") +
       '</p><div class="actions"><button class="primary" id="start">' +
       icon("mic") +
@@ -625,7 +639,7 @@ function openStory(s) {
     if (
       !busy &&
       confirm(
-        "Delete this chapter and recording from the library? Separate backups will remain.",
+        "Delete this local chapter and recording? Separate backups remain. Syncing can restore the chapter.",
       )
     )
       update("DELETE");

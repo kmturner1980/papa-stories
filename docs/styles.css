@@ -653,4 +653,23 @@ audio {
     font-size: 14px;
   }
 }
+#cloud-form,
+#cloud-books {
+  display: grid;
+  gap: 16px;
+}
+#cloud-books button {
+  overflow-wrap: anywhere;
+}
+#cloud-form input {
+  margin-top: 6px;
+}
+#account,
+#cloud-result {
+  overflow-wrap: anywhere;
+}
+#cloud-result:empty,
+#cloud-books:empty {
+  display: none;
+}
 .storage{display:flex;align-items:center;justify-content:flex-end;gap:16px;padding-top:18px;font-size:14px;color:var(--muted)}.storage button{flex-shrink:0}main.wrap{padding-top:22px}#panel .small{overflow-wrap:anywhere}

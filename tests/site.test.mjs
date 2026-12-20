@@ -23,13 +23,13 @@ test("published prompts include 32 Lessons & legacy questions and match the gift
     ),
   );
 });
-test("published library uses browser storage and portable backups without cloud sign-ins", async () => {
+test("published library uses browser storage and portable backups without Google Drive or OneDrive", async () => {
   const bundle = await read("docs/app.js");
   assert.match(bundle, /papa-stories-v1/);
   assert.match(bundle, /Restore ZIP/);
   assert.match(bundle, /Download backup/);
   assert.doesNotMatch(
     bundle,
-    /accounts\.google\.com|graph\.microsoft\.com|login\.microsoftonline\.com|googleapis\.com|sign in with|onedrive/i,
+    /accounts\.google\.com|graph\.microsoft\.com|login\.microsoftonline\.com|googleapis\.com|sign in with (google|microsoft)|onedrive/i,
   );
 });

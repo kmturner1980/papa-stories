@@ -9,6 +9,7 @@
     "@skillninja/shortmovie-telop-model-p1": "^1.0.0",
     "@skillninja/shortmovie-telop-model-p2": "^1.0.0",
     "@skillninja/shortmovie-telop-model-p3": "^1.0.0",
+    "@supabase/supabase-js": "^2.120.1",
     "docx": "^9.18.0",
     "esbuild": "^0.25.12",
     "fflate": "^0.8.4",
@@ -18,5 +19,8 @@
   "scripts": {
     "build": "node pages/build.mjs",
     "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16"
   }
 }

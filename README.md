@@ -6,11 +6,22 @@ Publish from **main /(root)** (the root redirects to docs/ and includes the cust
 
 ### Create a book and tell stories
 
-Choose **Create a New Book** and give it a title. The Pages edition keeps your recordings and transcripts in this browser’s IndexedDB. Use a trusted device and a regular browser profile. Anyone with access to this profile can read the library. There is no automatic sync or server backup.
+Choose **Create a New Book** and give it a title. The Pages edition keeps your recordings and transcripts in this browser’s IndexedDB. Use a trusted device and a regular browser profile. Anyone with access to this profile can read the library. Books stay local unless you explicitly enable cloud backup for each one.
 
 Select **Choose prompts**, search 136 questions by topic or keyword, and tap one or several in the order you want. Lessons & Legacy includes 32 questions. Start the session, record each answer or upload an audio file up to 250 MB. Keep the screen awake and the tab open until saving and transcription finish. Microphone access requires HTTPS.
 
 Whisper runs in the browser. The first run downloads Xenova/whisper-tiny.en from Hugging Face. Prefer short recordings on phones to limit memory use. Review transcripts and edit before exporting to Word. If transcription fails, retry or type the story.
+
+### Private Supabase backups
+
+1. In your existing Supabase account, create a dedicated [Papa Stories project](https://supabase.com/dashboard/new). Use a fresh project to keep the app independent of other database and Storage policies.
+2. Under Authentication, disable **Allow new users to sign up** and leave anonymous sign-ins off. Keep email/password sign-in enabled. Under **Users**, create a confirmed user for the storyteller. This is an app login, separate from the dashboard login.
+3. Run [supabase/setup.sql](supabase/setup.sql) in the SQL Editor. It creates protected books and chapters tables and a private audio bucket. Keep the bucket private. Only signed-in owners can read their rows and stored audio.
+4. In [docs/supabase.json](docs/supabase.json) set `url` to the HTTPS project URL without a trailing slash and `publishableKey` to the public key starting with `sb_publishable_`. Publish the file. Never use a service-role key, secret API key or database password in the site. Empty settings keep browser-only mode available.
+5. In a book choose **Cloud → Sign in → Back up this book**. The first upload includes all local chapters of that book. Future recordings and edits queue automatically while signed in. Keep the tab open until transcription finishes and the status reads **Backed up**. Use **Sync this book** to retry or pull changes. Backups use private 5 MiB audio parts and a row per chapter. Interrupted uploads can leave parts in Storage until retried.
+6. Test a short recording on a trusted device. In a fresh browser choose **Open a cloud book**, sign in as the same user and open the saved book. Verify playback and text. Separate accounts have independent libraries. Sync before editing on another device. Simultaneous edits are not merged and conflicting saves are refused. Save ZIPs before resolving conflicts.
+
+**Pause backups** stops automatic uploads for this device and book. Signing out leaves local copies. Deleting locally does not delete remote copies, and syncing can restore them. Supabase data retention and quota depend on your project. Keep independent copies of the audio and manuscripts.
 
 ### Backup and recovery
 
@@ -20,7 +31,7 @@ To move stories to a new device, create or open the destination book and choose 
 
 ### Development
 
-Edit the shared public/ UI and pages/ browser code. Run `npm ci --ignore-scripts` then `npm run build` with Node 22+ and commit the resulting docs/ files along with source changes. Run `npm test` for prompt and local storage tests. Preview with `python -m http.server 4173 --bind 127.0.0.1 --directory docs`. The Python server below is an independent alternative and has separate storage.
+Edit the shared public/ UI and pages/ browser code. Run `npm ci --ignore-scripts` then `npm run build` with Node 22+ and commit the resulting docs/ files along with source changes. Run `npm test` for site checks, simulated upload recovery and PostgreSQL row access tests. Preview with `python -m http.server 4173 --bind 127.0.0.1 --directory docs`. The Python server below is an independent alternative and has separate storage.
 
 ## Optional Python edition
 
