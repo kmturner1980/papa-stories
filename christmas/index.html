@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#fff8ea" />
+    <title>A Christmas gift for Papa</title>
+    <link rel="preload" href="papa.webp" as="image" />
+    <link
+      rel="preload"
+      href="script.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="gift.css" />
+    <script src="gift.js" defer></script>
+  </head>
+  <body>
+    <svg aria-hidden="true" width="0" height="0" style="position: absolute">
+      <defs>
+        <symbol id="present" viewBox="0 0 24 24">
+          <path
+            d="M4 11v10h16V11M2 7h20v4H2zM12 7v14M12 7C4 8 3 2 7 2c2 0 4 2 5 5C20 8 21 2 17 2c-2 0-4 2-5 5Z"
+          />
+        </symbol>
+        <symbol id="sound" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+        </symbol>
+        <symbol id="mute" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24">
+          <path d="M3 12h18m-7-7 7 7-7 7" />
+        </symbol>
+        <symbol id="pause" viewBox="0 0 24 24">
+          <path d="M8 5v14m8-14v14" stroke-width="4" />
+        </symbol>
+        <symbol id="play" viewBox="0 0 24 24">
+          <path d="M7 4v16l13-8z" fill="currentColor" />
+        </symbol>
+        <symbol id="replay" viewBox="0 0 24 24">
+          <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7" />
+        </symbol>
+      </defs>
+    </svg>
+    <div class="edge" aria-hidden="true"></div>
+    <div class="greens" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="glitter" aria-hidden="true"></div>
+    <header>
+      <button id="music" aria-pressed="true">
+        <svg><use href="#sound" /></svg><span>Music on</span>
+      </button>
+    </header>
+    <main aria-live="polite" aria-atomic="true">
+      <section class="cover current">
+        <div class="words">
+          <div class="ornament" aria-hidden="true">✦</div>
+          <h1>Merry Christmas,<em>Papa!</em></h1>
+          <p class="signed">With love, from your grandkids</p>
+          <button class="red" id="open">
+            <svg><use href="#present" /></svg>Open your gift
+          </button>
+        </div>
+        <figure>
+          <img
+            src="papa.webp"
+            alt="Papa smiling over coffee by a Christmas tree"
+          />
+          <div class="lights"></div>
+        </figure>
+      </section>
+      <section hidden>
+        <div class="words">
+          <small>Our Christmas promise</small>
+          <h2>Coffee with you,<br /><em>every month.</em></h2>
+          <p>
+            Papa, we’re saving a spot at the table for you every month. Just
+            you, your grandkids, and all the time we want to talk.
+          </p>
+        </div>
+        <figure>
+          <img src="mugs.webp" alt="Coffee, hot chocolate and gingerbread" />
+          <div class="steam"><i></i><i></i><i></i></div>
+          <div class="months" aria-label="January through December"></div>
+        </figure>
+      </section>
+      <section hidden>
+        <div class="words">
+          <small>We’ll bring the questions</small>
+          <h2>You bring<br /><em>the stories.</em></h2>
+          <p>
+            We can choose from 112 questions about childhood mischief, falling
+            in love, and everything in between. We can pick a few or spend the
+            whole morning on one.
+          </p>
+        </div>
+        <figure>
+          <img src="photos.webp" alt="A bundle of memories" />
+          <blockquote>
+            “What could you buy with a pocketful of change?”
+          </blockquote>
+        </figure>
+      </section>
+      <section hidden>
+        <div class="words">
+          <small>In your own voice</small>
+          <h2>We’ll keep<br /><em>your laugh, too.</em></h2>
+          <p>
+            We can tap record or upload a favorite recording. Years from now,
+            we’ll still hear that little laugh before you get to the punchline.
+          </p>
+        </div>
+        <figure>
+          <img src="mic.webp" alt="An old-fashioned microphone" />
+          <div class="wave" aria-hidden="true"></div>
+        </figure>
+      </section>
+      <section hidden>
+        <div class="words">
+          <small>One story at a time</small>
+          <h2>From your voice<br /><em>to the page.</em></h2>
+          <p>
+            Your words turn into written chapters automatically. We’ll listen
+            back together, fix the names and dates, and give each story a title.
+          </p>
+        </div>
+        <figure>
+          <div class="paper">
+            <small>Chapter one</small>
+            <h3>Christmas morning</h3>
+            <div id="writing"></div>
+            <span>✦</span>
+          </div>
+        </figure>
+      </section>
+      <section hidden>
+        <div class="words">
+          <small>Our family keepsake</small>
+          <h2>A book we’ll<br /><em>pass down.</em></h2>
+          <p>
+            We can back up each recording and chapter in a private OneDrive
+            folder. When we’re ready, we can export the stories to Word and have
+            a book printed for our family.
+          </p>
+        </div>
+        <figure>
+          <img
+            src="book.webp"
+            alt="A green clothbound book decorated in gold"
+          />
+          <div class="lights"></div>
+        </figure>
+      </section>
+      <section hidden>
+        <div class="words">
+          <small>The best part of this gift</small>
+          <h2>Another morning<br /><em>with you.</em></h2>
+          <p>
+            When we finish the last sip, we’ll pick next month’s date. Twelve
+            mornings a year to hear your stories and make a few new ones
+            together.
+          </p>
+        </div>
+        <figure>
+          <img src="mugs.webp" alt="Three mugs waiting at the table" />
+          <div class="steam"><i></i><i></i><i></i></div>
+          <div class="hearts" aria-hidden="true">♥</div>
+        </figure>
+      </section>
+      <section hidden class="last">
+        <div class="words">
+          <small>Our first question</small>
+          <h2>What was Christmas morning like when you were our age?</h2>
+          <em>We love you, Papa.</em>
+          <a class="red" href="../docs/"
+            ><svg><use href="#present" /></svg>Open Papa Stories</a
+          >
+        </div>
+        <figure>
+          <img
+            src="papa.webp"
+            alt="Papa with his coffee and an open notebook"
+          />
+          <div class="lights"></div>
+        </figure>
+      </section>
+    </main>
+    <footer hidden>
+      <button aria-label="Previous scene" id="prev">
+        <svg><use href="#arrow" /></svg>
+      </button>
+      <div id="steps"></div>
+      <button id="toggle" aria-label="Pause">
+        <svg><use href="#pause" /></svg>
+      </button>
+      <button aria-label="Next scene" id="next">
+        <svg><use href="#arrow" /></svg>
+      </button>
+    </footer>
+    <audio src="carol.mp3" preload="auto" playsinline></audio>
+  </body>
+</html>
