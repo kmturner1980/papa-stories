@@ -503,3 +503,159 @@ audio {
     display: none;
   }
 }
+[hidden] {
+  display: none !important;
+}
+.welcome h1 {
+  overflow-wrap: anywhere;
+  margin: 18px 0;
+  font-size: clamp(38px, 4vw, 57px);
+}
+.welcome p,
+.steps p {
+  font-size: 17px;
+  line-height: 1.55;
+  color: #685345;
+}
+.welcome p {
+  width: 43%;
+  margin-bottom: 28px;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 45px;
+  margin-top: 44px;
+}
+.steps section {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+.steps h3 {
+  margin: 12px 0 8px;
+}
+.steps p {
+  font-size: 16px;
+}
+.filters,
+.tray {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.filters input[type="search"] {
+  flex: 1;
+  min-width: 165px;
+}
+.filters select {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #cbbda8;
+  background: white;
+}
+.filters input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--rust);
+}
+.tray {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding: 20px 0;
+  justify-content: space-between;
+  z-index: 2;
+}
+.tray .primary {
+  padding: 12px 18px;
+}
+.prompt .label {
+  justify-content: space-between;
+}
+.prompt b {
+  font-size: 17px;
+}
+.prompt[aria-pressed="true"] {
+  background: #fbebd8;
+  border-color: var(--rust);
+}
+#books {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.storage {
+  flex-wrap: wrap;
+}
+#folders {
+  display: grid;
+  gap: 15px;
+}
+#problem:empty,
+#folders:empty {
+  display: none;
+}
+#bookname,
+#client {
+  margin-top: 8px;
+}
+#configure {
+  margin-top: 12px;
+}
+@media (max-width: 800px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters input[type="search"] {
+    flex-basis: 100%;
+  }
+  .filters select {
+    max-width: 56%;
+  }
+  .steps {
+    gap: 18px;
+  }
+  .welcome .actions {
+    max-width: 50%;
+  }
+}
+@media (max-width: 650px) {
+  .welcome h1 {
+    width: 100%;
+    font-size: 34px;
+    margin: 14px 0;
+  }
+  .welcome p {
+    width: 100%;
+    font-size: 16px;
+    margin-bottom: 18px;
+  }
+  .welcome .actions {
+    max-width: none;
+  }
+  .steps {
+    grid-template-columns: 1fr;
+    margin: 24px 0;
+  }
+  .steps section {
+    padding-top: 16px;
+  }
+  .steps h3 {
+    margin: 6px 0;
+  }
+  #state {
+    order: 3;
+    width: 100%;
+  }
+  #books {
+    max-width: 52%;
+  }
+  body .storage {
+    gap: 7px;
+  }
+  .tray {
+    font-size: 14px;
+  }
+  .filters {
+    font-size: 14px;
+  }
+}

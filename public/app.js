@@ -9,34 +9,341 @@ const escapeHTML = (s) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const prompts = [
-  ["Childhood", "What was your childhood home like?", 3],
-  ["Adventures", "Where did you go on your first big adventure?", 0],
-  ["Milestones", "What do you remember about your first car?", 1],
-  ["Family", "What food always reminds you of home?", 2],
-  ["Childhood", "Who was your best friend growing up?", 3],
-  ["Family", "How did you meet Grandma?", 0],
-  ["Work", "How did you earn your first paycheck?", 1],
-  ["Traditions", "What did Sundays look like in your family?", 2],
-  ["Wisdom", "What do you hope your grandkids remember?", 3],
-];
-const examples = [
-  [
-    "Summers at the Lake",
-    "Jun 14, 2026",
-    "The old canoe leaked just enough to keep us busy. Dad handed me a coffee can and said I was in charge of keeping us afloat.\n\nI spent that whole first summer looking down at my feet, watching for water. The next year I finally looked up and saw the mountains in the lake.",
-  ],
-  [
-    "My First Truck",
-    "May 31, 2026",
-    "When I brought that red truck home, my mother stood on the porch and asked if the brakes worked. I told her they had worked all the way down the hill.\n\nShe made me park it at the bottom anyway.",
-  ],
-  [
-    "Grandma’s Kitchen",
-    "May 17, 2026",
-    "Every Saturday morning, Grandma saved a little lump of bread dough for me. She let me shape it however I liked. My favorite was a turtle with a tiny twisted tail.\n\nBy lunchtime the house smelled of warm bread and my turtle would be waiting by my plate.",
-  ],
-].map(([title, date, text], cover) => ({ title, date, text, cover }));
+const papa = window.papa;
+const prompts = window.storyPrompts;
+const bookTitle = () => papa?.current?.title || "Papa’s Stories";
+let chosen = [],
+  session = "",
+  filter = "",
+  query = "",
+  unanswered = false;
+function startBook(title = "", link = false) {
+  const drive = papa.drive;
+  const configured = drive.configured();
+  const logged = !!drive.account();
+  modal(
+    link ? "Book storage" : "Create a New Book",
+    '<h2>Give your stories a home</h2><label>Book title<input id="bookname" maxlength="90" placeholder="Papa’s Stories" ' +
+      (link ? "readonly" : "") +
+      "></label>" +
+      "<p>Create a private folder for this book in OneDrive under Apps. Every recording, transcript and backup will go there.</p>" +
+      (logged
+        ? '<button class="primary" id="cloud">Create OneDrive folder</button><button id="existing">Choose an existing book folder</button><button id="signin" class="small">Switch Microsoft account</button><div id="folders"></div>'
+        : configured
+          ? '<button class="primary" id="signin">Sign in to OneDrive</button>'
+          : '<p class="small">Microsoft sign-in needs a one-time setup by the site owner. Until then, save on this device and download backups to OneDrive.</p><details><summary>Microsoft app setup</summary><input id="client" placeholder="Public application ID"><button id="configure">Use this ID</button></details>') +
+      (window.showDirectoryPicker
+        ? '<button class="outline" id="local">Choose a synced OneDrive folder</button>'
+        : "") +
+      (!link
+        ? '<button id="offline" class="small">Start on this device only</button>'
+        : "") +
+      '<p role="alert" id="problem"></p>',
+  );
+  $("#bookname").value = title;
+  const run = (selector, fn) => {
+    const button = $(selector);
+    if (button)
+      button.onclick = async () => {
+        if (busy) return;
+        const name = $("#bookname").value.trim();
+        const error = $("#problem");
+        error.textContent = "";
+        if (
+          !name &&
+          !["#existing", "#configure", "#signin"].includes(selector)
+        ) {
+          error.textContent = "Enter a book title first.";
+          return;
+        }
+        busy = true;
+        button.disabled = true;
+        try {
+          await fn(name);
+        } catch (e) {
+          error.textContent =
+            e.name === "AbortError" ? "Folder selection cancelled." : e.message;
+        } finally {
+          busy = false;
+          button.disabled = false;
+        }
+      };
+  };
+  async function finish(name, dir, existing = false) {
+    const library = await papa.books();
+    let id = link ? papa.current.id : undefined;
+    if (dir?.cloud) {
+      for (const b of library) {
+        const f = await papa.folder(b.id);
+        if (f?.cloud && f.id === dir.id && f.owner === dir.owner) {
+          if (link && b.id !== id)
+            throw Error("This folder already belongs to another book.");
+          id = b.id;
+        }
+      }
+    }
+    if (
+      link &&
+      !confirm("Save all chapters in this book to the selected folder?")
+    )
+      return;
+    await papa.create(name, dir, id);
+    if (link || existing) {
+      try {
+        await papa.sync();
+      } catch {
+        notice("Book opened. Use OneDrive to retry syncing.");
+      }
+    }
+    await enterBook();
+  }
+  const draft = (name) =>
+    sessionStorage.setItem("book-draft", JSON.stringify({ title: name, link }));
+  run("#configure", (name) => {
+    draft(name);
+    busy = false;
+    drive.configure($("#client").value.trim());
+  });
+  run("#signin", async (name) => {
+    draft(name);
+    busy = false;
+    await drive.login();
+  });
+  run("#cloud", async (name) => finish(name, await drive.newFolder(name)));
+  run("#local", async (name) =>
+    finish(name, await window.showDirectoryPicker({ mode: "readwrite" })),
+  );
+  run("#offline", (name) => finish(name, null));
+  run("#existing", async () => {
+    const dirs = await drive.folders();
+    $("#folders").innerHTML =
+      dirs
+        .map(
+          (d, i) =>
+            '<button id="dir' + i + '">' + escapeHTML(d.name) + "</button>",
+        )
+        .join("") || "No book folders found.";
+    dirs.forEach((d, i) => {
+      $("#dir" + i).onclick = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          await finish(link ? title : d.name, d, true);
+        } catch (e) {
+          $("#problem").textContent = e.message;
+        } finally {
+          busy = false;
+        }
+      };
+    });
+  });
+}
+async function enterBook() {
+  sessionStorage.removeItem("book-draft");
+  dialog.close();
+  panel.replaceChildren();
+  chosen = [];
+  session = "";
+  filter = "";
+  query = "";
+  unanswered = false;
+  stories = [];
+  location.hash = "home";
+  await refresh();
+}
+async function library() {
+  const books = await papa.books();
+  modal(
+    "Your books",
+    "<h2>Choose a book</h2>" +
+      books
+        .map(
+          (b, i) =>
+            '<button class="outline" data-book="' +
+            i +
+            '">' +
+            escapeHTML(b.title) +
+            "</button>",
+        )
+        .join("") +
+      '<button class="primary" id="create">Create a New Book</button>',
+  );
+  $("#create").onclick = () => startBook();
+  document.querySelectorAll("[data-book]").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        await papa.select(books[b.dataset.book].id);
+        await enterBook();
+      }),
+  );
+}
+function landing() {
+  $("main").innerHTML =
+    '<section class="hero welcome"><div class="label">' +
+    icon("coffee") +
+    ' Coffee with Papa</div><h1>Every family has a story.</h1><p>Turn conversations over coffee into a book your family can keep.</p><div class="actions"><button class="primary" id="create">' +
+    icon("book-open") +
+    'Create a New Book</button></div></section><div class="steps">' +
+    [
+      [
+        "01",
+        "Name your book",
+        "Link a private OneDrive folder for your family’s stories.",
+      ],
+      [
+        "02",
+        "Pick a few questions",
+        "Choose from " +
+          prompts.length +
+          " prompts or ask something of your own.",
+      ],
+      [
+        "03",
+        "Tell a story",
+        "Record or upload each answer. Edit the transcript and export your book.",
+      ],
+    ]
+      .map(
+        ([n, t, p]) =>
+          '<section><span class="label">' +
+          n +
+          "</span><h3>" +
+          t +
+          "</h3><p>" +
+          p +
+          "</p></section>",
+      )
+      .join("") +
+    "</div>";
+  $("#create").onclick = () => startBook();
+}
+function choosePrompts() {
+  const topics = [...new Set(prompts.map((p) => p[0]))];
+  $("main").innerHTML =
+    '<div class="section"><h2>Story prompts</h2><button id="custom" class="link">Ask your own ' +
+    icon("plus") +
+    '</button></div><div class="filters"><input id="search" type="search" placeholder="Search ' +
+    prompts.length +
+    ' questions" aria-label="Search prompts"><select id="topic" aria-label="Topic"><option value="">All topics</option>' +
+    topics.map((t) => "<option>" + escapeHTML(t) + "</option>").join("") +
+    '</select><label><input type="checkbox" id="unused"> Unanswered</label></div><div class="tray"><span id="count"></span><button class="primary" id="begin"></button></div><div class="grid" id="questions"></div>';
+  $("#custom").onclick = () => {
+    chosen = [];
+    session = crypto.randomUUID();
+    prepare(true);
+  };
+  const answered = new Set(stories.map((s) => s.question || s.title));
+  function update() {
+    $("#count").textContent = chosen.length
+      ? chosen.length + " selected"
+      : "Pick one or more questions";
+    $("#begin").disabled = !chosen.length;
+    $("#begin").textContent = session ? "Continue session" : "Start session";
+    document.querySelectorAll("[data-prompt]").forEach((b) => {
+      const position = chosen.indexOf(+b.dataset.prompt);
+      b.setAttribute("aria-pressed", position >= 0);
+      b.querySelector("b").textContent = position < 0 ? "+" : position + 1;
+    });
+  }
+  function display() {
+    $("#questions").innerHTML =
+      prompts
+        .map(([topic, q], i) => {
+          if (
+            (filter && filter !== topic) ||
+            (unanswered && answered.has(q)) ||
+            !(topic + " " + q).toLowerCase().includes(query.toLowerCase())
+          )
+            return "";
+          return (
+            '<button class="prompt" data-prompt="' +
+            i +
+            '"><span class="label">' +
+            escapeHTML(topic) +
+            "<b></b></span><h3>" +
+            escapeHTML(q) +
+            "</h3>" +
+            (answered.has(q)
+              ? '<span class="small">Already answered</span>'
+              : "") +
+            "</button>"
+          );
+        })
+        .join("") || "<p>No matches. Try another topic.</p>";
+    document.querySelectorAll("[data-prompt]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const i = +b.dataset.prompt;
+          chosen = chosen.includes(i)
+            ? chosen.filter((x) => x !== i)
+            : [...chosen, i];
+          update();
+        }),
+    );
+    update();
+  }
+  $("#search").value = query;
+  $("#topic").value = filter;
+  $("#unused").checked = unanswered;
+  $("#search").oninput = (e) => {
+    query = e.target.value;
+    display();
+  };
+  $("#topic").onchange = (e) => {
+    filter = e.target.value;
+    display();
+  };
+  $("#unused").onchange = (e) => {
+    unanswered = e.target.checked;
+    display();
+  };
+  $("#begin").onclick = () => {
+    session ||= crypto.randomUUID();
+    choice = chosen[0];
+    prepare();
+  };
+  display();
+}
+function savedStory(s) {
+  if (chosen[0] === choice) chosen.shift();
+  active = null;
+  const more = chosen.length > 0;
+  modal(
+    "Story saved",
+    "<h2>" +
+      escapeHTML(s.title) +
+      "</h2><p>" +
+      (papa
+        ? s.saved
+          ? "Saved to your linked folder."
+          : "Saved in this browser only. Open OneDrive to link or retry."
+        : "Audio saved.") +
+      " Keep this tab open for transcription. You can record another answer now.</p>" +
+      (more
+        ? "<p>Up next · " + escapeHTML(prompts[chosen[0]][1]) + "</p>"
+        : "") +
+      '<button class="primary" id="continue">' +
+      (more ? "Next question" : "Choose another prompt") +
+      '</button><button id="end">Finish session</button>',
+  );
+  $("#continue").onclick = () => {
+    if (more) {
+      choice = chosen[0];
+      prepare();
+    } else {
+      closePanel();
+      location.hash = "prompts";
+      render();
+    }
+  };
+  $("#end").onclick = () => {
+    session = "";
+    chosen = [];
+    closePanel();
+    location.hash = "chapters";
+    render();
+  };
+}
 let stories = [],
   choice = 0,
   timer,
@@ -109,92 +416,81 @@ function render() {
   document
     .querySelectorAll("nav a")
     .forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
+  if (papa) {
+    const first = !papa.current;
+    for (const selector of ["nav", "#export", ".storage"])
+      $(selector).hidden = first;
+    if (first) return landing();
+    if (!$("#books")) {
+      const button = document.createElement("button");
+      button.id = "books";
+      button.className = "link";
+      button.onclick = library;
+      $(".storage").prepend(button);
+    }
+    $("#books").textContent = bookTitle() + " ▾";
+  }
+  if (page === "prompts") return choosePrompts();
   const home = page === "home";
-  const list = stories.length ? stories : examples;
+  const list = stories;
   $("main").innerHTML =
-    page === "prompts"
-      ? '<div class="section"><h2>Story prompts</h2><button class="link" id="custom">Ask your own ' +
-        icon("plus") +
-        '</button></div><div class="grid">' +
-        prompts
-          .map(
-            ([topic, q], i) =>
-              '<button class="prompt" data-prompt="' +
-              i +
-              '"><span class="label">' +
-              topic +
-              "</span><h3>" +
-              escapeHTML(q) +
-              "</h3></button>",
-          )
-          .join("") +
-        "</div>"
-      : (home
-          ? '<section class="hero"><div class="label">' +
-            icon("coffee") +
-            "Coffee with Papa</div><h1>" +
-            escapeHTML(prompts[choice][1]) +
-            '</h1><div class="actions"><button class="primary" id="record">' +
-            icon("mic") +
-            'Record story</button><button id="shuffle">' +
-            icon("shuffle") +
-            "New prompt</button></div></section>"
-          : "") +
-        '<div class="section"><h2>' +
-        (home ? "Recent chapters" : "All chapters") +
-        "</h2>" +
-        (home
-          ? '<a class="link" href="#chapters">View all ' +
-            icon("arrow-right") +
-            "</a>"
-          : '<button class="primary" id="record">' +
-            icon("mic") +
-            "Record story</button>") +
-        '</div><div class="grid">' +
-        list
-          .slice(0, home ? 3 : undefined)
-          .map(
-            (s, i) =>
-              '<button class="card" data-index="' +
-              i +
-              '"><div class="art"><img alt="" src="' +
-              (s.cover === 3 ? "house" : "scene" + s.cover) +
-              '.webp"><span class="badge">Chapter ' +
-              (list.length - i) +
-              '</span></div><div class="copy"><h3>' +
-              escapeHTML(s.title) +
-              '</h3><div class="meta">' +
-              icon("calendar-days") +
-              (s.date ||
-                new Date(s.created).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })) +
-              " · " +
-              (s.id
-                ? icon("audio-lines") + statusText(s)
-                : "<strong>Sample</strong>") +
-              "</div></div></button>",
-          )
-          .join("") +
-        "</div>";
+    (home
+      ? '<section class="hero welcome"><div class="label">' +
+        icon("coffee") +
+        " Coffee with Papa</div><h1>" +
+        escapeHTML(bookTitle()) +
+        '</h1><p>Choose a question or two for today’s conversation.</p><div class="actions"><a class="primary" href="#prompts">' +
+        icon("message-circle") +
+        (chosen.length ? "Resume session" : "Choose prompts") +
+        '</a><button id="record">Record or upload</button></div></section>'
+      : "") +
+    '<div class="section"><h2>' +
+    (home ? "Recent chapters" : "All chapters") +
+    '</h2><a class="link" href="' +
+    (home && list.length ? "#chapters" : "#prompts") +
+    '">' +
+    (home && list.length ? "View all" : "Add a story") +
+    icon("arrow-right") +
+    "</a></div>" +
+    (!list.length
+      ? '<p class="empty">Your first recording or upload will appear here.</p>'
+      : "") +
+    '<div class="grid">' +
+    list
+      .slice(0, home ? 3 : undefined)
+      .map(
+        (s, i) =>
+          '<button class="card" data-index="' +
+          i +
+          '"><div class="art"><img alt="" src="' +
+          (s.cover === 3 ? "house" : "scene" + s.cover) +
+          '.webp"><span class="badge">Chapter ' +
+          (list.length - i) +
+          '</span></div><div class="copy"><h3>' +
+          escapeHTML(s.title) +
+          '</h3><div class="meta">' +
+          icon("calendar-days") +
+          (s.date ||
+            new Date(s.created).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })) +
+          " · " +
+          icon("audio-lines") +
+          statusText(s) +
+          "</div></div></button>",
+      )
+      .join("") +
+    "</div>";
   document
     .querySelectorAll(".card")
     .forEach((b) => (b.onclick = () => openStory(list[b.dataset.index])));
-  document.querySelectorAll(".prompt").forEach(
-    (b) =>
-      (b.onclick = () => {
-        choice = Number(b.dataset.prompt);
-        prepare();
-      }),
-  );
-  if ($("#custom")) $("#custom").onclick = () => prepare(true);
-  if ($("#record")) $("#record").onclick = () => prepare();
-  if ($("#shuffle"))
-    $("#shuffle").onclick = () => {
-      choice = (choice + 1) % prompts.length;
-      render();
+  if ($("#record"))
+    $("#record").onclick = () => {
+      session = crypto.randomUUID();
+      chosen = [];
+      prepare(true);
     };
 }
 window.onhashchange = () => {
@@ -204,7 +500,7 @@ window.onhashchange = () => {
 async function refresh() {
   try {
     stories = await api();
-    render();
+    if (location.hash !== "#prompts" || !$("#questions")) render();
     if (active?.status === "processing") {
       const updated = stories.find((s) => s.id === active.id);
       if (updated && updated.status !== "processing") openStory(updated);
@@ -219,20 +515,22 @@ setInterval(() => {
   if (stories.some((s) => s.status === "processing")) refresh();
 }, 3000);
 
+let customQuestion = false;
 function prepare(custom = false) {
+  customQuestion = custom;
   modal(
     "Coffee with Papa",
     "<h2>" +
       (custom ? "Ask your own question" : escapeHTML(prompts[choice][1])) +
-      '</h2><input aria-label="Chapter title" id="title" maxlength="200" placeholder="Chapter title or question"><p>Make sure everyone is happy to be recorded. ' +
+      '</h2><input aria-label="Chapter title" id="title" maxlength="200" placeholder="Chapter title or question"><p>Ask everyone before recording. ' +
       (window.papa
-        ? "This browser saves your recording. Keep the tab open while Whisper transcribes in English. The first use downloads a model from Hugging Face. Back up your stories before clearing site data."
+        ? "Keep this tab open for English transcription. Your first story downloads a speech model. Audio saves here and in your folder if linked."
         : "Your audio stays on this server. After you finish, Whisper will transcribe it in English.") +
       '</p><div class="actions"><button class="primary" id="start">' +
       icon("mic") +
       'Start recording</button><button id="upload">' +
       icon("upload") +
-      'Upload audio</button></div><input hidden type="file" accept="audio/*,video/mp4" id="file"><p role="alert" id="error" hidden></p>',
+      'Upload recording</button></div><input hidden type="file" accept="audio/*,video/mp4" id="file"><p role="alert" id="error" hidden></p>',
   );
   if (!custom) $("#title").value = prompts[choice][1];
   const title = () => $("#title").value.trim() || "Coffee with Papa";
@@ -319,11 +617,17 @@ async function submit(blob, title) {
   modal("Saving audio", "<p>Keep this window open while your story saves…</p>");
   try {
     const s = await api(
-      "?" + new URLSearchParams({ title, cover: prompts[choice][2] }),
+      "?" +
+        new URLSearchParams({
+          title,
+          cover: prompts[choice][2],
+          question: customQuestion ? title : prompts[choice][1],
+          session,
+        }),
       { method: "POST", body: blob },
     );
     pending = null;
-    openStory(s);
+    savedStory(s);
     await refresh();
   } catch (e) {
     modal(
@@ -344,23 +648,6 @@ async function submit(blob, title) {
 }
 function openStory(s) {
   active = s;
-  if (!s.id) {
-    modal(
-      "Sample chapter",
-      "<h2>" +
-        s.title +
-        "</h2><p>" +
-        s.text +
-        '</p><p class="small">These fictional examples disappear when you add your first story.</p><button class="primary" id="try">' +
-        icon("mic") +
-        "Record a story</button>",
-    );
-    $("#try").onclick = () => {
-      active = null;
-      prepare();
-    };
-    return;
-  }
   const path = "/" + s.id,
     src = window.papa
       ? URL.createObjectURL(s.audio)
@@ -449,14 +736,16 @@ $("#export").onclick = () => {
   const ready = stories.length && stories.every((s) => s.status === "ready");
   modal(
     "Export book",
-    "<h2>Papa’s Stories</h2><p>" +
+    "<h2>" +
+      escapeHTML(bookTitle()) +
+      "</h2><p>" +
       (ready
         ? "Download " +
           stories.length +
           " chapter(s) in recording order as an editable Word document. Audio files are available separately in each chapter."
         : stories.length
           ? "Finish all transcripts before exporting. Open any chapter with missing text to retry or type it in."
-          : "Record your first story to start your Word manuscript. Sample chapters are excluded.") +
+          : "Record your first story to start your Word manuscript.") +
       "</p>" +
       (ready
         ? window.papa
@@ -475,9 +764,19 @@ $("#export").onclick = () => {
     $("#next").onclick = () => {
       closePanel();
       if (stories.length) location.hash = "chapters";
-      else prepare();
+      else location.hash = "prompts";
     };
 };
 
 if (window.papa)
   $("#backups").onclick = () => window.papa.controls(modal, refresh);
+
+if (papa) {
+  papa.link = startBook;
+  const draft = sessionStorage.getItem("book-draft");
+  if (draft) {
+    sessionStorage.removeItem("book-draft");
+    const { title, link } = JSON.parse(draft);
+    startBook(title, link);
+  }
+}

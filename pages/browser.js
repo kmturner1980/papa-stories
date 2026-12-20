@@ -1,3 +1,4 @@
+import * as drive from "./drive.js";
 import { openDB } from "idb";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { Document, HeadingLevel, Packer, Paragraph } from "docx";
@@ -9,8 +10,48 @@ const db = openDB("papa-stories-v1", 1, {
   },
 });
 const state = document.querySelector("#state");
-const stored = async () => (await db).getAll("stories");
-const folder = async () => (await db).get("settings", "folder");
+let current;
+const books = async () =>
+  (await (await db).getAll("settings")).filter((x) => x?.kind === "story-book");
+const stored = async (id = current?.id) =>
+  (await (await db).getAll("stories")).filter((s) => s.bookId === id);
+const folder = async (id = current?.id) =>
+  (await db).get("settings", "folder-" + id);
+async function select(id) {
+  const database = await db;
+  current = await database.get("settings", "book-" + id);
+  await database.put("settings", id, "current-book");
+  await showStatus();
+}
+async function create(title, dir, id = crypto.randomUUID()) {
+  const database = await db;
+  const tx = database.transaction("settings", "readwrite");
+  await tx.store.put({ kind: "story-book", id, title }, "book-" + id);
+  if (dir) await tx.store.put(dir, "folder-" + id);
+  await tx.done;
+  await select(id);
+}
+async function init() {
+  try {
+    await drive.initialize();
+  } catch {
+    state.textContent = "Microsoft sign-in interrupted. Please reconnect.";
+  }
+  const database = await db;
+  const old = (await database.getAll("stories")).filter((s) => !s.bookId);
+  if (old.length) {
+    await create(
+      "Papa’s Stories",
+      await database.get("settings", "folder"),
+      "original",
+    );
+    const tx = database.transaction("stories", "readwrite");
+    for (const s of old) await tx.store.put({ ...s, bookId: "original" });
+    await tx.done;
+  }
+  const id = await database.get("settings", "current-book");
+  if (id) await select(id);
+}
 const running = new Set();
 let queue = Promise.resolve(),
   worker;
@@ -49,7 +90,7 @@ async function transcribe(story) {
 async function persist(story) {
   story.version = crypto.randomUUID();
   await (await db).put("stories", story);
-  scheduleBackup(story);
+  return scheduleBackup(story);
 }
 function processStory(story) {
   running.add(story.id);
@@ -88,6 +129,9 @@ async function api(path = "", { method = "GET", body } = {}) {
       throw Error("Select a supported audio file.");
     const story = {
       id: crypto.randomUUID(),
+      bookId: current.id,
+      question: params.get("question"),
+      session: params.get("session"),
       created: new Date().toISOString(),
       title: params.get("title"),
       cover: Number(params.get("cover")),
@@ -97,13 +141,15 @@ async function api(path = "", { method = "GET", body } = {}) {
       audio: body,
       mime,
     };
-    await persist(story);
+    const saved = await persist(story);
     processStory({ ...story });
-    return story;
+    return { ...story, saved };
   }
   const id = path.split("/")[1];
-  if (method === "DELETE") return database.delete("stories", id);
   const s = await database.get("stories", id);
+  if (!s || s.bookId !== current.id)
+    throw Error("Chapter missing from this book.");
+  if (method === "DELETE") return database.delete("stories", id);
   if (method === "PUT") {
     const { title, text } = JSON.parse(await body.text());
     await persist({ ...s, title, text, status: text ? "ready" : "empty" });
@@ -123,7 +169,7 @@ function download(blob, name) {
 }
 async function book(list) {
   const children = [
-    new Paragraph({ text: "Papa’s Stories", heading: HeadingLevel.TITLE }),
+    new Paragraph({ text: current.title, heading: HeadingLevel.TITLE }),
   ];
   list
     .slice()
@@ -138,7 +184,7 @@ async function book(list) {
     });
   download(
     await Packer.toBlob(new Document({ sections: [{ children }] })),
-    "Papa-Stories.docx",
+    current.title.replace(/[^a-z0-9 -]/gi, "_") + ".docx",
   );
 }
 async function archive(list) {
@@ -149,7 +195,7 @@ async function archive(list) {
   }
   return new Blob([zipSync(files, { level: 0 })], { type: "application/zip" });
 }
-async function restore(file) {
+async function restore(file, fromDrive = false) {
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (f) => f.compression === 0 && f.originalSize <= 250 * 1024 ** 2,
   });
@@ -174,6 +220,9 @@ async function restore(file) {
       throw Error("Invalid chapter in backup");
     imported.push({
       id: s.id,
+      bookId: current.id,
+      question: typeof s.question === "string" ? s.question : "",
+      session: typeof s.session === "string" ? s.session : "",
       version: crypto.randomUUID(),
       audio: new Blob([audio], { type: s.mime }),
       title: s.title,
@@ -194,6 +243,10 @@ async function restore(file) {
       count++;
     }
   await tx.done;
+  if (fromDrive)
+    for (const s of imported)
+      if ((await (await db).get("stories", s.id))?.version === s.version)
+        await (await db).put("settings", s.version, "saved-" + s.id);
   return count;
 }
 
@@ -201,34 +254,79 @@ let backups = Promise.resolve();
 function scheduleBackup(s) {
   backups = backups
     .then(async () => {
-      const dir = await folder();
-      if (!dir) return;
+      const dir = await folder(s.bookId);
+      if (!dir) return false;
       await write(dir, s);
       await showStatus();
+      return true;
     })
-    .catch(() => (state.textContent = "Backup incomplete · reconnect folder"));
+    .catch(() => {
+      state.textContent = "Backup incomplete · reconnect folder";
+      return false;
+    });
+  return backups;
 }
 async function write(dir, s) {
-  if ((await dir.queryPermission({ mode: "readwrite" })) !== "granted")
+  if (
+    !dir.cloud &&
+    (await dir.queryPermission({ mode: "readwrite" })) !== "granted"
+  )
     throw Error("Reconnect your OneDrive folder.");
   state.textContent = "Writing backup…";
-  const filename =
-    "Papa-" + s.created.slice(0, 10) + "-" + s.id + "-" + s.version + ".zip";
-  const file = await dir.getFileHandle(filename, { create: true });
-  const zip = await archive([s]);
-  const stream = await file.createWritable();
-  await stream.write(zip);
-  await stream.close();
-  await (await db).put("settings", s.version, "saved-" + s.id);
+  const database = await db;
+  const base = s.created.slice(0, 10) + "-" + s.id;
+  async function put(name, blob) {
+    if (dir.cloud) return drive.upload(dir, name, blob);
+    const file = await dir.getFileHandle(name, { create: true });
+    const stream = await file.createWritable();
+    await stream.write(blob);
+    await stream.close();
+  }
+  const type = s.mime.split("/")[1];
+  const ext =
+    { "x-wav": "wav", mpeg: "mp3", "x-m4a": "m4a", mp4: "m4a" }[type] || type;
+  const audioName = base + "." + ext;
+  // Save the original immediately, even if transcription later fails.
+  const key = "audio-" + dir.id + "-" + s.id;
+  if (dir.cloud) {
+    if (!(await database.get("settings", key))) {
+      await put(audioName, s.audio);
+      await database.put("settings", true, key);
+    }
+  } else {
+    let existing;
+    try {
+      existing = await (await dir.getFileHandle(audioName)).getFile();
+    } catch (e) {
+      if (e.name !== "NotFoundError") throw e;
+    }
+    if (existing?.size !== s.audio.size) await put(audioName, s.audio);
+  }
+  await put(
+    base + ".txt",
+    new Blob([s.title + "\n" + s.created + "\n\n" + s.text], {
+      type: "text/plain",
+    }),
+  );
+  await put(base + ".zip", await archive([s]));
+  await database.put("settings", s.version, "saved-" + s.id);
 }
 async function showStatus() {
+  if (!current) return;
   const dir = await folder();
   if (!dir) {
     state.textContent = "Saved in this browser only";
     return;
   }
-  if ((await dir.queryPermission({ mode: "readwrite" })) !== "granted") {
+  if (
+    !dir.cloud &&
+    (await dir.queryPermission({ mode: "readwrite" })) !== "granted"
+  ) {
     state.textContent = "Reconnect backup folder";
+    return;
+  }
+  if (dir.cloud && !drive.connected(dir)) {
+    state.textContent = "Reconnect OneDrive";
     return;
   }
   for (const s of await stored()) {
@@ -237,14 +335,40 @@ async function showStatus() {
       return;
     }
   }
-  state.textContent = "Backup folder: " + dir.name + " · check OneDrive sync";
+  state.textContent = dir.cloud
+    ? "OneDrive · " + dir.name
+    : "Folder linked · " + dir.name;
 }
-function controls(modal, refresh) {
+async function sync() {
+  const dir = await folder();
+  if (!dir) throw Error("Link a OneDrive folder first.");
+  if (!dir.cloud) await dir.requestPermission({ mode: "readwrite" });
+  const data = await stored();
+  const database = await db;
+  for (const s of data)
+    if ((await database.get("settings", "saved-" + s.id)) !== s.version)
+      await write(dir, s);
+  const n = dir.cloud
+    ? await drive.pull(dir, new Set(data.map((s) => s.id)), restore)
+    : 0;
+  await showStatus();
+  return n;
+}
+async function controls(modal, refresh) {
+  const linked = await folder();
   modal(
     "OneDrive backups",
     "<h2>Protect your stories</h2><p>This browser holds your library. Clearing site data can erase it. Backups include original audio and transcripts.</p>" +
-      (window.showDirectoryPicker
-        ? '<p>Choose a dedicated private folder inside OneDrive on this computer. New recordings and edits each save a ZIP copy. Check sync in OneDrive. Deleting a story here keeps those copies.</p><button class="primary" id="choose">Choose synced folder</button><button id="disconnect">Disconnect folder</button>'
+      (linked?.cloud
+        ? "<p>OneDrive · " +
+          linked.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
+          '</p><button id="signin">Sign in again</button>'
+        : '<button id="link">Link Microsoft OneDrive</button>') +
+      (linked
+        ? '<button class="primary" id="sync">Retry uploads &amp; load missing stories</button>'
+        : "") +
+      (!linked?.cloud && window.showDirectoryPicker
+        ? '<p>Choose a dedicated private folder inside OneDrive on this computer. Each chapter saves playable audio, a text file and a recovery ZIP. Edits update the text and ZIP. Check sync in OneDrive. Deleting a story here keeps those copies.</p><button class="primary" id="choose">Choose synced folder</button><button id="disconnect">Disconnect folder</button>'
         : "") +
       '<p>Or download your library and save the ZIP in OneDrive. Restore missing chapters from a ZIP without replacing existing chapters. For multiple versions, restore the newest first.</p><div class="actions"><button id="zip">Download backup</button><button id="restore">Restore ZIP</button></div><input hidden type="file" id="archive" accept=".zip"><p role="status" id="result"></p>',
   );
@@ -266,6 +390,16 @@ function controls(modal, refresh) {
         }
       };
   };
+  action("#signin", async () => drive.login());
+  action("#link", async () => {
+    window.papa.link(current.title, true);
+    return "";
+  });
+  action("#sync", async () => {
+    const n = await sync();
+    await refresh();
+    return "Synced. Added " + n + " chapters.";
+  });
   action("#choose", async () => {
     const dir = await window.showDirectoryPicker({ mode: "readwrite" });
     if (
@@ -276,13 +410,13 @@ function controls(modal, refresh) {
       )
     )
       return "Cancelled.";
-    await (await db).put("settings", dir, "folder");
+    await (await db).put("settings", dir, "folder-" + current.id);
     for (const s of await stored()) await write(dir, s);
     await showStatus();
     return "Folder connected. Verify the files in OneDrive.";
   });
   action("#disconnect", async () => {
-    await (await db).delete("settings", "folder");
+    await (await db).delete("settings", "folder-" + current.id);
     await showStatus();
     return "Disconnected. Existing backups are unchanged.";
   });
@@ -319,7 +453,25 @@ if (!window.isSecureContext) {
   link.textContent = "Open with HTTPS";
   document.body.append(link);
 } else {
-  window.papa = { api, book, controls };
-  showStatus().catch(() => (state.textContent = "Browser storage unavailable"));
-  require("../public/app.js");
+  window.papa = {
+    api,
+    book,
+    controls,
+    books,
+    create,
+    select,
+    folder,
+    drive,
+    sync,
+    get current() {
+      return current;
+    },
+  };
+  init()
+    .then(() => require("../public/app.js"))
+    .catch((e) => {
+      console.error(e);
+      state.textContent =
+        "Browser storage unavailable. Allow site data and reload.";
+    });
 }

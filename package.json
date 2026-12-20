@@ -1,1 +1,23 @@
-{"name":"papa-stories","private":true,"dependencies":{"@fontsource-variable/dm-sans":"^5.3.1","@fontsource-variable/lora":"^5.3.1","@huggingface/transformers":"^3.8.1","@skillninja/shortmovie-telop-model-p0":"^1.0.0","@skillninja/shortmovie-telop-model-p1":"^1.0.0","@skillninja/shortmovie-telop-model-p2":"^1.0.0","@skillninja/shortmovie-telop-model-p3":"^1.0.0","docx":"^9.18.0","esbuild":"^0.25.12","fflate":"^0.8.4","idb":"^8.0.4","lucide-static":"^1.94.0"},"scripts":{"build":"node pages/build.mjs"}}
+{
+  "name": "papa-stories",
+  "private": true,
+  "dependencies": {
+    "@azure/msal-browser": "^4.30.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/lora": "^5.3.1",
+    "@huggingface/transformers": "^3.8.1",
+    "@skillninja/shortmovie-telop-model-p0": "^1.0.0",
+    "@skillninja/shortmovie-telop-model-p1": "^1.0.0",
+    "@skillninja/shortmovie-telop-model-p2": "^1.0.0",
+    "@skillninja/shortmovie-telop-model-p3": "^1.0.0",
+    "docx": "^9.18.0",
+    "esbuild": "^0.25.12",
+    "fflate": "^0.8.4",
+    "idb": "^8.0.4",
+    "lucide-static": "^1.94.0"
+  },
+  "scripts": {
+    "build": "node pages/build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

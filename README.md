@@ -4,20 +4,30 @@
 
 Publish from **main /(root)** (the root redirects to docs/ and includes the custom domain configuration) in GitHub Settings → Pages → Deploy from a branch. The static site runs at https://stories.kmturner.com/ once GitHub deploys it and the custom DNS and certificate are active. Enable Enforce HTTPS in Pages settings when available. Only public assets belong in docs/. Keep recordings, backup ZIPs and private information outside the repository.
 
-Use an up-to-date browser in a regular, private-to-you profile. The app saves audio and transcripts in IndexedDB on that device. Other users do not see your library. Browser storage is shared across the same origin, including other projects on the same GitHub Pages hostname. Use a dedicated origin for stronger isolation. There is no login or automatic cross-device library.
+### Create a book and tell stories
 
-Record or upload one story per chapter. Keep the tab open during transcription. The first run downloads the quantized Xenova/whisper-tiny.en model from Hugging Face. Audio stays on the device. The model runs in a browser worker and may be slow or run out of memory on phones. If it fails, retry on a reliable connection or type the transcript. Use Export book for an editable Word manuscript.
+On a trusted phone or tablet, choose **Create a New Book**. Enter a title, sign in to a personal Microsoft account and choose a new or existing book folder under Apps → Papa Stories. Only the app folder is requested. A desktop synced folder or device-only storage with manual ZIP backups is also available. Existing browser stories appear under Papa’s Stories.
 
-### OneDrive backups
+Select **Choose prompts**, search 112 questions by topic or keyword, and tap one or several in the order you want. Start the session. Record each answer and press Finish story, or upload a recording up to 250 MB. Continue with the next question, ask your own, or finish the session. Keep the screen awake and the tab open until saving and transcription finish. Microphone access and sign-in require HTTPS.
 
-1. On a computer with OneDrive sync, create a dedicated, private folder in OneDrive. Open the site in desktop Edge or Chrome. Select **OneDrive backups → Choose synced folder** and select that folder. Grant write access again if prompted in future sessions.
-2. The site writes ZIP snapshots of your recordings and subsequent changes into the selected folder. Verify the sync status in OneDrive itself. This is a local folder integration, with no Microsoft credentials or direct cloud access. Never pick a public or shared folder. The unencrypted snapshots include original audio, and each version consumes storage.
-3. On phones and browsers without a folder picker, use **Download backup** after each session and save the ZIP to OneDrive. Large libraries may require a desktop. A Word export alone does not preserve audio.
-4. Use **Restore ZIP** on another device to import missing chapters. For individual chapter backups, restore the newest version first. Existing chapters are skipped. Deleting a browser chapter does not remove backup copies. Test recovery before clearing browser data. Keep a second independent copy of family originals.
+Whisper runs in the browser. The first run downloads Xenova/whisper-tiny.en from Hugging Face. Review transcripts for errors and edit before exporting the selected book to Word. On mobile, prefer short recordings to limit memory use. If transcription fails, retry or type the story.
+
+### Microsoft setup for the site owner
+
+1. In Microsoft Entra **App registrations**, register Papa Stories for personal Microsoft accounts. Set the **Single-page application** redirect URI to `https://stories.kmturner.com/docs/` including the trailing slash. For development use the exact local URL of the directory containing the app.
+2. Add delegated Microsoft Graph permission `Files.ReadWrite.AppFolder`. Do not create or distribute a client secret. The app uses MSAL redirect sign-in with PKCE.
+3. Set the public Application (client) ID in `deployedClientId` in pages/drive.js and rebuild. If unset, enter it locally in **Microsoft app setup** during book creation on each device. Connect an existing device-only book via **OneDrive → Link Microsoft OneDrive**.
+4. Test with a short recording and verify the files in OneDrive. Cloud folders hold playable audio, a plain text transcript and a recovery ZIP per chapter. Edits replace the corresponding text and ZIP. Uploads use chunked sessions above 4 MiB. Interrupted uploads can be retried from **OneDrive**. Check the status before closing the tab.
+
+### Storage and recovery
+
+This is a private-device workflow. Anyone using this browser profile can read the unencrypted IndexedDB copy. Microsoft sign-in authorizes storage and does not lock the local library. Closing a tab does not sign out. Use a private account and a trusted device. Do not clear site data until backups are verified.
+
+On a second device, sign in with the same account and choose an existing book folder. **Retry uploads & load missing stories** imports missing chapters. It does not merge edits to the same chapter. Edit on one device. Deleting a local chapter keeps cloud copies, which can return on import. Save an independent backup with **Download backup**. **Restore ZIP** skips existing chapters. Without Microsoft setup, phone users must save these ZIPs to OneDrive manually.
 
 ### Development
 
-Edit the shared public/ UI and pages/ browser code. Run `npm ci --ignore-scripts` then `npm run build` with Node 22+ and commit the resulting docs/ files along with source changes. Preview with `python -m http.server 4173 --bind 127.0.0.1 --directory docs`. The Python server below is an independent alternative and has separate storage.
+Edit the shared public/ UI and pages/ browser code. Run `npm ci --ignore-scripts` then `npm run build` with Node 22+ and commit the resulting docs/ files along with source changes. Run `npm test` for simulated OneDrive tests. Preview with `python -m http.server 4173 --bind 127.0.0.1 --directory docs`. The Python server below is an independent alternative and has separate storage.
 
 ## Optional Python edition
 
