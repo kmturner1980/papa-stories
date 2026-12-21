@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 
-test("published prompts include 32 Lessons & legacy questions and match the gift", async () => {
+test("published prompts include 32 Lessons & legacy questions", async () => {
   const source = await read("public/prompts.js");
   assert.equal(await read("docs/prompts.js"), source);
   const window = {};
@@ -17,11 +17,16 @@ test("published prompts include 32 Lessons & legacy questions and match the gift
     32,
   );
   assert.equal(new Set(prompts.map(([, q]) => q)).size, prompts.length);
-  assert.ok(
-    (await read("christmas/index.html")).includes(
-      prompts.length + " questions",
-    ),
-  );
+  assert.equal(prompts.length, 136);
+});
+test("Christmas reveals Remento and monthly coffee with the grandkids", async () => {
+  const gift = await read("christmas/index.html");
+  assert.match(gift, /We got you.*Remento!/);
+  assert.match(gift, /Coffee with you,.*every month/);
+  assert.match(gift, /your grandkids/);
+  assert.match(gift, /QR code/);
+  assert.ok(gift.includes('href="https://www.remento.co/"'));
+  assert.doesNotMatch(gift, /Papa Stories|136 questions|export.*Word|\.\.\/docs\//);
 });
 test("published library uses browser storage and portable backups without Google Drive or OneDrive", async () => {
   const bundle = await read("docs/app.js");
